@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Football DB</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@300;400;600;700;800;900&family=Barlow:wght@300;400;500;600&display=swap" rel="stylesheet">
 <style>
   :root {
@@ -90,6 +91,33 @@
   .pts-table td{padding:9px 14px;border:1px solid var(--border);text-align:center;font-family:'Barlow Condensed',sans-serif;font-size:16px;}
   .pts-table tr:nth-child(even) td{background:rgba(255,255,255,.02);}
   @media(max-width:768px){.sidebar{width:64px;}.sidebar-logo h1,.sidebar-logo span,nav a span{display:none;}nav a{justify-content:center;padding:12px;}.main{margin-left:64px;padding:20px 16px;}}
+  /* ── Supabase / partidas CRUD ── */
+  .sb-chip{margin:0 10px 14px;padding:9px 12px;border-radius:8px;border:1px solid var(--border);background:var(--surface2);font-size:12px;cursor:pointer;line-height:1.35;}
+  .sb-chip b{display:block;font-size:12px;}
+  .sb-chip small{color:var(--muted);font-size:11px;}
+  .sb-chip.ok{border-color:rgba(61,220,132,.45);} .sb-chip.ok b{color:var(--green);}
+  .sb-chip.warn{border-color:rgba(240,193,50,.5);} .sb-chip.warn b{color:var(--yellow);}
+  .sb-chip.err{border-color:rgba(224,82,82,.5);} .sb-chip.err b{color:var(--red);}
+  .banner{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 16px;border-radius:var(--radius);margin-bottom:16px;font-size:13px;border:1px solid var(--border);background:var(--surface);}
+  .banner.warn{border-color:rgba(240,193,50,.5);background:rgba(240,193,50,.07);}
+  .banner.err{border-color:rgba(224,82,82,.5);background:rgba(224,82,82,.07);}
+  .overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:1500;display:none;align-items:flex-start;justify-content:center;overflow-y:auto;padding:30px 12px;}
+  .overlay.open{display:flex;}
+  .dialog{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:26px;width:760px;max-width:100%;}
+  .dialog h3{font-family:'Barlow Condensed',sans-serif;font-size:26px;font-weight:800;margin-bottom:4px;}
+  .dialog .sub{color:var(--muted);font-size:13px;margin-bottom:18px;}
+  .form-group textarea{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:7px;padding:9px 12px;color:var(--text);font-family:'Barlow',sans-serif;font-size:14px;outline:none;resize:vertical;}
+  .form-group textarea:focus{border-color:var(--green);}
+  .form-group.wide{grid-column:1/-1;}
+  .hint{font-size:12px;color:var(--muted);margin-top:4px;} .hint.bad{color:var(--red);} .hint.warn{color:var(--yellow);}
+  .conf-box{border:1px solid rgba(240,193,50,.5);background:rgba(240,193,50,.07);border-radius:8px;padding:14px 16px;margin:14px 0;font-size:13px;}
+  .chip{display:inline-block;padding:3px 10px;border-radius:20px;border:1px solid var(--border);background:var(--surface2);color:var(--muted);font-size:12px;cursor:pointer;margin:2px 4px 2px 0;}
+  .chip:hover{color:var(--text);border-color:var(--green);}
+  .icon-btn{background:none;border:none;cursor:pointer;color:var(--muted);font-size:15px;padding:2px 6px;border-radius:4px;}
+  .icon-btn:hover{color:var(--text);background:var(--surface2);}
+  .pager{display:flex;gap:10px;align-items:center;justify-content:flex-end;margin-top:12px;font-size:13px;color:var(--muted);}
+  .tag-id{display:inline-block;background:rgba(91,156,246,.15);color:var(--blue);border-radius:4px;padding:1px 6px;font-size:11px;margin-left:6px;}
+  .tag-val{color:var(--green);font-size:12px;margin-left:4px;}
 </style>
 </head>
 <body>
@@ -113,7 +141,9 @@
     <a onclick="showPage('pendentes')" data-page="pendentes"><span class="icon">⚠️</span><span id="nav-pendentes-label">Pendentes</span></a>
     <a onclick="showPage('backup')" data-page="backup"><span class="icon">💾</span><span>Backup</span></a>
     <a onclick="showPage('auditoria')" data-page="auditoria"><span class="icon">🔍</span><span>Auditoria</span></a>
+    <a onclick="showPage('conexao')" data-page="conexao"><span class="icon">☁️</span><span>Conexão</span></a>
   </nav>
+  <div class="sb-chip" id="sb-chip" onclick="showPage('conexao')"><b>☁️ Supabase</b><small>iniciando…</small></div>
 </aside>
 
 <main class="main">
@@ -174,37 +204,59 @@
   <!-- PARTIDAS -->
   <div class="page" id="page-partidas">
     <div class="page-header">
-      <div><h2>Partidas</h2><p>Histórico completo</p></div>
-      <button class="btn btn-primary" onclick="toggleForm('form-partida')">➕ Nova Partida</button>
-    </div>
-    <div id="form-partida" style="display:none;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px;margin-bottom:24px;">
-      <p class="section-title">Registrar Partida</p>
-      <div class="form-grid">
-        <div class="form-group"><label>Data</label><input type="date" id="p-data"></div>
-        <div class="form-group"><label>Time Casa</label><select id="p-casa"></select></div>
-        <div class="form-group"><label>Time Fora</label><select id="p-fora"></select></div>
-        <div class="form-group"><label>Gols Casa</label><input type="number" id="p-gc" min="0" value="0"></div>
-        <div class="form-group"><label>Gols Fora</label><input type="number" id="p-gf" min="0" value="0"></div>
-        <div class="form-group"><label>Competição</label><select id="p-comp"></select></div>
-        <div class="form-group"><label>Fase</label><input type="text" id="p-fase" placeholder="ex: Rodada 12, Final..."></div>
-        <div class="form-group"><label>Mando</label>
-          <select id="p-mando"><option value="normal">Normal (casa/fora)</option><option value="neutro">Campo neutro</option></select>
-        </div>
+      <div><h2>Partidas</h2><p>Cadastro, edição e histórico completo</p></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-primary" onclick="abrirFormPartida()">➕ Nova Partida</button>
       </div>
-      <!-- Preview de pontuação -->
-      <div id="pts-preview" style="display:none;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:14px 18px;margin-bottom:14px;">
-        <p style="font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin-bottom:8px;">Preview de Pontuação</p>
-        <div id="pts-preview-content" style="font-family:'Barlow Condensed',sans-serif;font-size:16px;"></div>
-      </div>
-      <button class="btn btn-primary" onclick="salvarPartida()">💾 Salvar Partida</button>
-      <button class="btn btn-ghost" style="margin-left:8px" onclick="toggleForm('form-partida')">Cancelar</button>
     </div>
+    <div id="partidas-banner"></div>
     <div class="filter-bar">
-      <div class="form-group"><label>Time</label><select id="f-time" onchange="carregarPartidas()"><option value="">Todos</option></select></div>
-      <div class="form-group"><label>Ano</label><input type="number" id="f-ano" placeholder="ex: 2024" style="width:110px" oninput="carregarPartidas()"></div>
-      <div class="form-group"><label>Competição</label><select id="f-comp" onchange="carregarPartidas()"><option value="">Todas</option><option value="NULL">Sem competição</option></select></div>
+      <div class="form-group"><label>Time</label><select id="f-time" onchange="filtrarPartidas()"><option value="">Todos</option></select></div>
+      <div class="form-group"><label>Ano</label><input type="number" id="f-ano" placeholder="ex: 2024" style="width:110px" oninput="filtrarPartidas()"></div>
+      <div class="form-group"><label>Competição</label><select id="f-comp" onchange="filtrarPartidas()"><option value="">Todas</option><option value="NULL">Sem competição</option></select></div>
+      <div class="form-group"><label>Validação</label><select id="f-val" onchange="filtrarPartidas()"><option value="">Todas</option><option value="1">Validadas</option><option value="0">Não validadas</option></select></div>
+      <div class="form-group"><label>Buscar</label><input type="text" id="f-busca" placeholder="time, fase, identificador…" style="width:200px" oninput="filtrarPartidas()"></div>
     </div>
     <div class="table-wrap" id="partidas-table"></div>
+    <div class="pager" id="partidas-pager"></div>
+  </div>
+
+  <!-- CONEXÃO SUPABASE -->
+  <div class="page" id="page-conexao">
+    <div class="page-header">
+      <div><h2>Conexão Supabase</h2><p>Banco de dados na nuvem — leitura pública, edição apenas para editores autorizados</p></div>
+    </div>
+    <div id="conexao-banner"></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:20px;">
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px;">
+        <p class="section-title">1. Projeto</p>
+        <div class="form-group" style="margin-bottom:12px"><label>Project URL</label><input type="text" id="sb-cfg-url" placeholder="https://xxxx.supabase.co"></div>
+        <div class="form-group" style="margin-bottom:12px"><label>anon public key</label><input type="text" id="sb-cfg-key" placeholder="eyJ… ou sb_publishable_…"></div>
+        <p class="hint" style="margin-bottom:12px">A chave <b>anon</b> é pública por desenho: quem protege os dados são as regras RLS do <code>schema.sql</code>. Nunca use a <code>service_role</code> aqui.</p>
+        <button class="btn btn-primary" onclick="sbSalvarConfig()">💾 Salvar e recarregar</button>
+        <button class="btn btn-ghost" style="margin-left:8px" onclick="sbLimparConfig()">Desconectar</button>
+      </div>
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px;">
+        <p class="section-title">2. Login de editor</p>
+        <div id="sb-login-form">
+          <div class="form-group" style="margin-bottom:12px"><label>E-mail</label><input type="email" id="sb-login-email" autocomplete="username"></div>
+          <div class="form-group" style="margin-bottom:12px"><label>Senha</label><input type="password" id="sb-login-pass" autocomplete="current-password" onkeydown="if(event.key==='Enter')sbLogin()"></div>
+          <button class="btn btn-primary" onclick="sbLogin()">Entrar</button>
+        </div>
+        <div id="sb-login-info" style="display:none"></div>
+      </div>
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px;">
+        <p class="section-title">3. Sincronização</p>
+        <div id="sb-sync-info" style="font-size:13px;margin-bottom:14px;line-height:1.6"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-ghost" onclick="sbRecarregar()">⬇️ Recarregar da nuvem</button>
+          <button class="btn btn-ghost" onclick="sbEnviarAgora()">⬆️ Enviar pendências</button>
+          <button class="btn btn-ghost" onclick="sbDedupLocalUI()">🔧 Identificar duplicatas</button>
+          <button class="btn btn-ghost" id="sb-btn-conflitos" onclick="sbAbrirConflitos()">⚠️ Conflitos</button>
+        </div>
+        <p class="hint" style="margin-top:12px">O Supabase é a fonte da verdade. O navegador mantém uma cópia local para os cálculos e envia só o que mudou.</p>
+      </div>
+    </div>
   </div>
 
   <!-- H2H -->
@@ -724,6 +776,8 @@ async function initSQLite() {
         DB = loaded;
         // Migração: adicionar colunas novas em tabelas existentes (ALTER TABLE ignora se já existe via try/catch)
         try { DB.run("ALTER TABLE partidas ADD COLUMN comp_sigla TEXT"); } catch(e) {}
+        ["desempate TEXT NOT NULL DEFAULT ''","mando TEXT NOT NULL DEFAULT 'normal'","gols_pen_casa INTEGER","gols_pen_fora INTEGER","fontes TEXT","validada INTEGER NOT NULL DEFAULT 0"]
+          .forEach(c => { try { DB.run("ALTER TABLE partidas ADD COLUMN " + c); } catch(e) {} });
         // Migração: criar tabelas novas que podem não existir em bancos antigos
         // Migração: limpar estado de times internacionais (país != 'Brasil')
         DB.run("UPDATE times SET estado=NULL WHERE pais != 'Brasil' AND estado IS NOT NULL");
@@ -797,6 +851,7 @@ async function initSQLite() {
   }
   DB.run("PRAGMA foreign_keys = ON");
   refreshAll();
+  if (typeof sbBoot === 'function') sbBoot().catch(e => { console.error(e); sbStatus('err', sbErr(e)); });
 }
 
 function seedFromData(data) {
@@ -826,6 +881,7 @@ function seedFromData(data) {
 
 function saveDB() {
   try { localStorage.setItem('football_db_v2', JSON.stringify(Array.from(DB.export()))); } catch(e){}
+  if (typeof sbSchedule === 'function') sbSchedule();   // envia o diff para o Supabase (debounce)
 }
 
 function applySchema() {
@@ -833,7 +889,7 @@ function applySchema() {
     CREATE TABLE IF NOT EXISTS times (id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT NOT NULL UNIQUE, nome_curto TEXT, pais TEXT DEFAULT 'Brasil', estado TEXT);
     CREATE TABLE IF NOT EXISTS times_nivel (id INTEGER PRIMARY KEY AUTOINCREMENT, time_id INTEGER NOT NULL REFERENCES times(id), ano INTEGER NOT NULL, nivel INTEGER NOT NULL, divisao TEXT, UNIQUE(time_id,ano));
     CREATE TABLE IF NOT EXISTS competicoes (id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT NOT NULL, tipo TEXT NOT NULL, pais TEXT, multiplicador REAL NOT NULL DEFAULT 1.0);
-    CREATE TABLE IF NOT EXISTS partidas (id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL, ano INTEGER NOT NULL, competicao_id INTEGER REFERENCES competicoes(id), comp_sigla TEXT, fase TEXT, time_casa_id INTEGER NOT NULL REFERENCES times(id), time_fora_id INTEGER NOT NULL REFERENCES times(id), gols_casa INTEGER NOT NULL, gols_fora INTEGER NOT NULL, nivel_casa INTEGER, nivel_fora INTEGER, pts_casa REAL, pts_fora REAL, observacoes TEXT);
+    CREATE TABLE IF NOT EXISTS partidas (id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL, ano INTEGER NOT NULL, competicao_id INTEGER REFERENCES competicoes(id), comp_sigla TEXT, fase TEXT, time_casa_id INTEGER NOT NULL REFERENCES times(id), time_fora_id INTEGER NOT NULL REFERENCES times(id), gols_casa INTEGER NOT NULL, gols_fora INTEGER NOT NULL, nivel_casa INTEGER, nivel_fora INTEGER, pts_casa REAL, pts_fora REAL, observacoes TEXT, desempate TEXT NOT NULL DEFAULT '', mando TEXT NOT NULL DEFAULT 'normal', gols_pen_casa INTEGER, gols_pen_fora INTEGER, fontes TEXT, validada INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS times_alias (id INTEGER PRIMARY KEY AUTOINCREMENT, alias TEXT NOT NULL UNIQUE, time_id INTEGER NOT NULL REFERENCES times(id));
     CREATE TABLE IF NOT EXISTS config_pontuacao (id INTEGER PRIMARY KEY AUTOINCREMENT, chave TEXT NOT NULL UNIQUE, valor REAL NOT NULL, descricao TEXT);
     INSERT OR IGNORE INTO config_pontuacao (chave, valor, descricao) VALUES
@@ -900,6 +956,10 @@ function query(sql, params=[]) {
   catch(e){ console.error(e,sql); return []; }
 }
 function exec(sql, params=[]) {
+  if (typeof sbCanWrite === 'function' && !sbCanWrite() && !/^\s*select\b/i.test(sql)) {
+    toast('Somente leitura: entre como editor na aba Conexão.', true);
+    throw new Error('Somente leitura');
+  }
   try { const s=DB.prepare(sql); s.run(params); s.free(); }
   catch(e){ toast('Erro: '+e.message,true); throw e; }
 }
@@ -985,7 +1045,7 @@ function carregarDashboard() {
   document.getElementById('d-partidas').textContent = query("SELECT COUNT(*) as n FROM partidas")[0]?.n ?? 0;
   document.getElementById('d-comps').textContent = query("SELECT COUNT(DISTINCT competicao_id) as n FROM partidas WHERE competicao_id IS NOT NULL")[0]?.n ?? 0;
   document.getElementById('d-anos').textContent = query("SELECT COUNT(DISTINCT ano) as n FROM partidas")[0]?.n ?? 0;
-  const rows = query(`SELECT p.data, tc.nome AS casa, p.gols_casa, p.gols_fora, tf.nome AS fora, p.nivel_casa, p.nivel_fora, p.pts_casa, p.pts_fora, COALESCE(c.nome, p.comp_sigla, '—') AS comp FROM partidas p JOIN times tc ON tc.id=p.time_casa_id JOIN times tf ON tf.id=p.time_fora_id LEFT JOIN competicoes c ON c.id=p.competicao_id ORDER BY p.data DESC LIMIT 8`);
+  const rows = query(`SELECT p.id, p.ano, p.desempate, p.validada, p.competicao_id, p.data, tc.nome AS casa, p.gols_casa, p.gols_fora, tf.nome AS fora, p.nivel_casa, p.nivel_fora, p.pts_casa, p.pts_fora, COALESCE(c.nome, p.comp_sigla, '—') AS comp FROM partidas p JOIN times tc ON tc.id=p.time_casa_id JOIN times tf ON tf.id=p.time_fora_id LEFT JOIN competicoes c ON c.id=p.competicao_id ORDER BY p.data DESC LIMIT 8`);
   document.getElementById('dash-partidas').innerHTML = renderPartidasTable(rows);
 }
 
@@ -1132,37 +1192,6 @@ function carregarRanking() {
 // ─────────────────────────────────────────
 // PARTIDAS
 // ─────────────────────────────────────────
-function excluirPartida(id, desc) {
-  if(!confirm(`Excluir a partida:\n${desc}\n\nEssa ação não pode ser desfeita.`)) return;
-  exec("DELETE FROM partidas WHERE id=?", [id]);
-  saveDB();
-  carregarPartidas(); carregarRanking(); carregarDashboard();
-}
-
-function renderPartidasTable(rows) {
-  if(!rows.length) return `<div class="empty-state"><div class="icon">📋</div><p>Nenhuma partida.</p></div>`;
-  const trs=rows.map(r=>{
-    const nc=r.nivel_casa?`<span class="badge badge-n${r.nivel_casa}">N${r.nivel_casa}</span>`:'';
-    const nf=r.nivel_fora?`<span class="badge badge-n${r.nivel_fora}">N${r.nivel_fora}</span>`:'';
-    const pc=parseFloat(r.pts_casa||0), pf=parseFloat(r.pts_fora||0);
-    const desc=`${r.data} — ${r.casa||''} ${r.gols_casa}×${r.gols_fora} ${r.fora||''} (${r.comp||'—'})`;
-    return `<tr>
-      <td style="color:var(--muted);font-size:12px">${r.data}</td>
-      <td style="text-align:right;font-weight:600">${r.casa||r.casa_nome||''} ${nc}</td>
-      <td class="score-cell">${r.gols_casa} × ${r.gols_fora}</td>
-      <td style="font-weight:600">${nf} ${r.fora||r.fora_nome||''}</td>
-      <td style="text-align:right"><span class="pts-badge ${pc<0?'neg':''}" style="font-size:12px">${pc>=0?'+':''}${parseFloat(pc||0).toFixed(1)}</span></td>
-      <td><span class="pts-badge ${pf<0?'neg':''}" style="font-size:12px">${pf>=0?'+':''}${parseFloat(pf||0).toFixed(1)}</span></td>
-      <td style="color:var(--muted);font-size:12px">${r.comp||'—'}</td>
-      <td style="white-space:nowrap">
-        <button onclick="editarCompPartida(${r.id}, ${r.competicao_id||'null'})" style="background:none;border:none;cursor:pointer;color:var(--muted);font-size:14px;padding:2px 6px;border-radius:4px;transition:color 0.15s" title="Alterar competição" onmouseover="this.style.color='var(--accent)'" onmouseout="this.style.color='var(--muted)'">🏆</button>
-        <button onclick="excluirPartida(${r.id}, ${JSON.stringify(desc)})" style="background:none;border:none;cursor:pointer;color:var(--muted);font-size:16px;padding:2px 6px;border-radius:4px;transition:color 0.15s" title="Excluir partida" onmouseover="this.style.color='#e74c3c'" onmouseout="this.style.color='var(--muted)'">🗑</button></td>
-    </tr>`;
-  }).join('');
-  return `<table><thead><tr><th>Data</th><th style="text-align:right">Casa</th><th style="text-align:center">Placar</th><th>Fora</th><th style="text-align:right">Pts Casa</th><th>Pts Fora</th><th>Competição</th><th></th></tr></thead><tbody>${trs}</tbody></table>`;
-}
-
-
 function editarCompPartida(partidaId, compAtualId) {
   const comps = query('SELECT id, nome FROM competicoes ORDER BY nome');
   const modal = document.createElement('div');
@@ -1211,81 +1240,6 @@ function confirmarEditarComp(partidaId) {
   document.querySelector('[style*="position:fixed"]')?.remove();
   carregarPartidas();
   toast('✅ Competição atualizada.');
-}
-
-function carregarPartidas() {
-  const tid=document.getElementById('f-time')?.value, ano=document.getElementById('f-ano')?.value;
-  const fComp=document.getElementById('f-comp')?.value || '';
-  let q=`SELECT p.id,p.data,p.competicao_id,tc.nome AS casa,p.gols_casa,p.gols_fora,tf.nome AS fora,p.nivel_casa,p.nivel_fora,p.pts_casa,p.pts_fora,COALESCE(c.nome, p.comp_sigla, '—') AS comp FROM partidas p JOIN times tc ON tc.id=p.time_casa_id JOIN times tf ON tf.id=p.time_fora_id LEFT JOIN competicoes c ON c.id=p.competicao_id WHERE 1=1`;
-  const params=[];
-  if(tid){q+=' AND (p.time_casa_id=? OR p.time_fora_id=?)';params.push(tid,tid);}
-  if(ano){q+=' AND p.ano=?';params.push(parseInt(ano));}
-  if(fComp==='NULL'){q+=' AND p.competicao_id IS NULL';}
-  else if(fComp){q+=' AND p.competicao_id=?';params.push(parseInt(fComp));}
-  q+=' ORDER BY p.data DESC LIMIT 200';
-  // Popular select de competições se ainda não foi feito
-  const selComp = document.getElementById('f-comp');
-  if (selComp && selComp.options.length <= 2) {
-    const comps = query('SELECT id, nome FROM competicoes ORDER BY nome');
-    comps.forEach(c => {
-      const opt = document.createElement('option');
-      opt.value = c.id; opt.textContent = c.nome;
-      if (String(c.id) === fComp) opt.selected = true;
-      selComp.appendChild(opt);
-    });
-  }
-  document.getElementById('partidas-table').innerHTML=renderPartidasTable(query(q,params));
-}
-
-// Preview de pontuação ao preencher formulário
-function atualizarPreview() {
-  const casaId=document.getElementById('p-casa')?.value;
-  const foraId=document.getElementById('p-fora')?.value;
-  const gc=parseInt(document.getElementById('p-gc')?.value||0);
-  const gf=parseInt(document.getElementById('p-gf')?.value||0);
-  const data=document.getElementById('p-data')?.value;
-  const compId=document.getElementById('p-comp')?.value;
-  const mando=document.getElementById('p-mando')?.value||'normal';
-  const prev=document.getElementById('pts-preview');
-  if(!casaId||!foraId||!data||casaId===foraId){prev.style.display='none';return;}
-  const ano=parseInt(data.substring(0,4));
-  const nc=resolveNivel(casaId,ano), nf=resolveNivel(foraId,ano);
-  let mc=1.0;
-  if(compId){const c=query("SELECT multiplicador FROM competicoes WHERE id=?",[compId])[0];if(c)mc=c.multiplicador;}
-  const r=calcPontuacao(gc,gf,nc,nf,mando,mc);
-  const cn=TIMES.find(t=>t.id==casaId)?.nome||'Casa';
-  const fn=TIMES.find(t=>t.id==foraId)?.nome||'Fora';
-  document.getElementById('pts-preview-content').innerHTML=
-    `<span style="color:var(--muted)">${cn}</span> <span class="pts-badge ${r.ptsCasa<0?'neg':''}">${r.ptsCasa>=0?'+':''}${r.ptsCasa}</span>&nbsp;&nbsp;
-     <span style="color:var(--muted)">${fn}</span> <span class="pts-badge ${r.ptsFora<0?'neg':''}">${r.ptsFora>=0?'+':''}${r.ptsFora}</span>
-     <span style="color:var(--muted);font-size:12px;margin-left:12px">diff nível: ${r.diff>=0?'+':''}${r.diff} | ×${parseFloat(mc||1).toFixed(1)} comp</span>`;
-  prev.style.display='block';
-}
-
-['p-casa','p-fora','p-gc','p-gf','p-data','p-comp','p-mando'].forEach(id=>{
-  document.addEventListener('change',e=>{ if(e.target.id===id) atualizarPreview(); });
-  document.addEventListener('input',e=>{ if(e.target.id===id) atualizarPreview(); });
-});
-
-function salvarPartida() {
-  const data=document.getElementById('p-data').value;
-  const casaId=parseInt(document.getElementById('p-casa').value);
-  const foraId=parseInt(document.getElementById('p-fora').value);
-  const gc=parseInt(document.getElementById('p-gc').value);
-  const gf=parseInt(document.getElementById('p-gf').value);
-  const compId=document.getElementById('p-comp').value||null;
-  const fase=document.getElementById('p-fase').value||null;
-  const mando=document.getElementById('p-mando').value;
-  if(!data||isNaN(casaId)||isNaN(foraId)){return toast('Preencha todos os campos.',true);}
-  if(casaId===foraId){return toast('Times não podem ser iguais.',true);}
-  const ano=parseInt(data.substring(0,4));
-  const nc=resolveNivel(casaId,ano), nf=resolveNivel(foraId,ano);
-  let mc=1.0;
-  if(compId){const c=query("SELECT multiplicador FROM competicoes WHERE id=?",[compId])[0];if(c)mc=c.multiplicador;}
-  const r=calcPontuacao(gc,gf,nc,nf,mando,mc);
-  exec(`INSERT INTO partidas (data,ano,competicao_id,fase,time_casa_id,time_fora_id,gols_casa,gols_fora,nivel_casa,nivel_fora,pts_casa,pts_fora) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-    [data,ano,compId,fase,casaId,foraId,gc,gf,nc,nf,r.ptsCasa,r.ptsFora]);
-  toast('Partida registrada!'); toggleForm('form-partida'); refreshAll();
 }
 
 // ─────────────────────────────────────────
@@ -3135,5 +3089,785 @@ function limparPendentes() {
     </div>
   </div>
 
+  <!-- ═══ Supabase: modais ═══ -->
+  <datalist id="dl-times"></datalist>
+
+  <div class="overlay" id="modal-partida">
+    <div class="dialog">
+      <h3 id="pf-titulo">Nova Partida</h3>
+      <p class="sub">Identificação única: <b>campeonato + ano + mandante + visitante</b>. Se já existir, você informa a data ou um identificador extra.</p>
+      <input type="hidden" id="pf-id">
+      <div class="form-grid">
+        <div class="form-group"><label>Campeonato</label><select id="pf-comp" onchange="pfAlterou()"></select></div>
+        <div class="form-group"><label>Ano / temporada</label><input type="number" id="pf-ano" min="1850" max="2200" oninput="pfAlterou()"></div>
+        <div class="form-group"><label>Mandante</label><input type="text" id="pf-casa" list="dl-times" autocomplete="off" oninput="pfAlterou()"><div class="hint" id="pf-casa-hint"></div></div>
+        <div class="form-group"><label>Visitante</label><input type="text" id="pf-fora" list="dl-times" autocomplete="off" oninput="pfAlterou()"><div class="hint" id="pf-fora-hint"></div></div>
+        <div class="form-group"><label>Gols mandante</label><input type="number" id="pf-gc" min="0" value="0" oninput="pfAlterou()"></div>
+        <div class="form-group"><label>Gols visitante</label><input type="number" id="pf-gf" min="0" value="0" oninput="pfAlterou()"></div>
+        <div class="form-group"><label>Pênaltis mandante (opcional)</label><input type="number" id="pf-pc" min="0"></div>
+        <div class="form-group"><label>Pênaltis visitante (opcional)</label><input type="number" id="pf-pf" min="0"></div>
+        <div class="form-group"><label>Data da partida (opcional)</label><input type="date" id="pf-data" oninput="pfDataMudou()"></div>
+        <div class="form-group"><label>Fase / rodada</label><input type="text" id="pf-fase" placeholder="ex: Rodada 12, Final…"></div>
+        <div class="form-group"><label>Mando</label><select id="pf-mando" onchange="pfAlterou()"><option value="normal">Normal (casa/fora)</option><option value="neutro">Campo neutro</option></select></div>
+        <div class="form-group"><label>Identificador extra (opcional)</label><input type="text" id="pf-desempate" placeholder="só quando houver conflito" oninput="pfAlterou()"></div>
+        <div class="form-group wide"><label>Fontes (uma por linha — URL ou referência)</label><textarea id="pf-fontes" rows="2" placeholder="Use apenas dados históricos reais, de preferência confirmados em 2 ou mais fontes"></textarea></div>
+        <div class="form-group wide"><label>Observações</label><textarea id="pf-obs" rows="2"></textarea></div>
+        <div class="form-group wide"><label style="display:flex;gap:8px;align-items:center;text-transform:none;letter-spacing:0"><input type="checkbox" id="pf-validada" style="width:auto"> Dado conferido em mais de uma fonte</label></div>
+      </div>
+      <div id="pf-conflito"></div>
+      <div id="pf-preview" style="display:none;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:12px 16px;margin:12px 0;font-family:'Barlow Condensed',sans-serif;font-size:16px"></div>
+      <div style="display:flex;gap:10px;margin-top:18px;justify-content:flex-end">
+        <button class="btn btn-ghost" onclick="fecharFormPartida()">Cancelar</button>
+        <button class="btn btn-primary" onclick="pfSalvar()">💾 Salvar partida</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="modal-novo-time" style="z-index:1600">
+    <div class="dialog" style="width:460px">
+      <h3>Novo time</h3>
+      <p class="sub">Cadastro rápido. Os níveis por ano podem ser ajustados depois na aba Times.</p>
+      <div class="form-grid" style="grid-template-columns:1fr 1fr">
+        <div class="form-group wide"><label>Nome</label><input type="text" id="nt-nome"></div>
+        <div class="form-group"><label>Nome curto</label><input type="text" id="nt-curto"></div>
+        <div class="form-group"><label>País</label><input type="text" id="nt-pais" value="Brasil"></div>
+        <div class="form-group"><label>Estado (UF)</label><input type="text" id="nt-uf" maxlength="2"></div>
+        <div class="form-group"><label>Nível no ano da partida</label><select id="nt-nivel"><option value="">—</option><option>1</option><option>2</option><option>3</option><option>4</option></select></div>
+      </div>
+      <div style="display:flex;gap:10px;margin-top:18px;justify-content:flex-end">
+        <button class="btn btn-ghost" onclick="document.getElementById('modal-novo-time').classList.remove('open')">Cancelar</button>
+        <button class="btn btn-primary" onclick="criarTimeRapido()">Criar e usar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="modal-conflitos">
+    <div class="dialog">
+      <h3>⚠️ Conflitos de identificação</h3>
+      <p class="sub">Estas partidas têm a mesma chave (campeonato + ano + mandante + visitante + identificador) de outra já cadastrada. Diga se são jogos diferentes (informe o identificador) ou a mesma partida.</p>
+      <div id="conf-lista"></div>
+      <div style="display:flex;gap:10px;margin-top:18px;justify-content:space-between;flex-wrap:wrap">
+        <button class="btn btn-ghost" onclick="sbConfAuto()">🔧 Identificar todos automaticamente</button>
+        <button class="btn btn-primary" onclick="document.getElementById('modal-conflitos').classList.remove('open')">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* ═══════════════════════════════════════════════════════════════
+   SUPABASE — fonte da verdade na nuvem, espelho local em sql.js
+   • Leitura pública; escrita só para usuários em public.editores (RLS)
+   • saveDB() → compara com o último estado sincronizado e envia só o diff
+   ═══════════════════════════════════════════════════════════════ */
+const SB_CONFIG = { url: '', anonKey: '' };   // opcional: preencha aqui (a anon key é pública; o RLS protege os dados)
+
+const SB = { client:null, enabled:false, user:null, isEditor:false, loaded:false,
+  status:'off', msg:'', snap:{}, conflitos:[], confEx:{}, timer:null,
+  pushing:false, again:false, blocked:false, dirty:false, lastSync:null };
+
+const SB_TABLES = [
+  {t:'competicoes',      pk:['id'],             c:{id:'i',nome:'T',tipo:'T',pais:'t',multiplicador:'n3'}},
+  {t:'config_pontuacao', pk:['chave'],          c:{chave:'T',valor:'n',descricao:'t'}},
+  {t:'times',            pk:['id'],             c:{id:'i',nome:'T',nome_curto:'t',pais:'t',estado:'t'}},
+  {t:'times_nivel',      pk:['time_id','ano'],  c:{time_id:'i',ano:'i',nivel:'i',divisao:'t'}},
+  {t:'times_alias',      pk:['id'],             c:{id:'i',alias:'T',time_id:'i'}},
+  {t:'partidas',         pk:['id'],             c:{id:'i',competicao_id:'i',ano:'i',time_casa_id:'i',time_fora_id:'i',
+    desempate:'T',data:'d',fase:'t',comp_sigla:'t',mando:'m',gols_casa:'i',gols_fora:'i',gols_pen_casa:'i',gols_pen_fora:'i',
+    nivel_casa:'i',nivel_fora:'i',pts_casa:'p',pts_fora:'p',fontes:'t',validada:'b',observacoes:'t'}}
+];
+const sbEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sbCols = t => Object.keys(t.c);
+
+// ── normalização (a mesma para linha local e remota → diff estável) ──
+function sbNorm(ty, v) {
+  const nul = v === null || v === undefined || v === '';
+  switch (ty) {
+    case 'i':  { if (nul) return null; const n = Math.trunc(Number(v)); return isNaN(n) ? null : n; }
+    case 'n':  { if (nul) return null; const n = Number(v); return isNaN(n) ? null : n; }
+    case 'n3': { if (nul) return null; const n = Number(v); return isNaN(n) ? null : +n.toFixed(3); }
+    case 'p':  { if (nul) return null; const n = Number(v); return isNaN(n) ? null : +n.toFixed(2); }
+    case 't':  { if (v == null) return null; const s = String(v).trim(); return s === '' ? null : s; }
+    case 'T':  return v == null ? '' : String(v).trim();
+    case 'd':  { if (v == null) return null; const s = String(v).trim().slice(0, 10); return s === '' ? null : s; }
+    case 'm':  return v === 'neutro' ? 'neutro' : 'normal';
+    case 'b':  return v === true || v === 1 || v === '1' || v === 'true';
+  }
+  return v;
+}
+function sbRow(t, raw) { const o = {}; for (const k of sbCols(t)) o[k] = sbNorm(t.c[k], raw[k]); return o; }
+const sbKey = (t, row) => t.pk.map(k => row[k]).join('|');
+function sbToLocal(t, k, v) {
+  const ty = t.c[k];
+  if (ty === 'd') return v ?? '';
+  if (ty === 'b') return v ? 1 : 0;
+  return v === undefined ? null : v;
+}
+
+function sbSnapshot() {
+  const out = {};
+  SB_TABLES.forEach(t => {
+    const m = new Map();
+    let rows = query(`SELECT ${sbCols(t).join(',')} FROM ${t.t}`).map(r => sbRow(t, r));
+    if (t.t === 'times_alias' || t.t === 'times_nivel') {          // órfãos locais não vão para a nuvem
+      const ids = new Set(query('SELECT id FROM times').map(r => r.id));
+      rows = rows.filter(r => ids.has(r.time_id));
+    }
+    rows.forEach(r => m.set(sbKey(t, r), { j: JSON.stringify(r), row: r }));
+    out[t.t] = m;
+  });
+  return out;
+}
+function sbSnapFromRemote(remote) {
+  const out = {};
+  SB_TABLES.forEach(t => {
+    const m = new Map();
+    (remote[t.t] || []).forEach(raw => { const r = sbRow(t, raw); m.set(sbKey(t, r), { j: JSON.stringify(r), row: r }); });
+    out[t.t] = m;
+  });
+  return out;
+}
+
+// ── mensagens de erro ──
+const sbIsNet = e => e instanceof TypeError || /failed to fetch|networkerror|network request|load failed/i.test(e?.message || '');
+const sbIsChaveErr = e => e && e.code === '23505' && /partidas_chave_unica/.test((e.message || '') + (e.details || ''));
+function sbErr(e) {
+  if (!e) return 'Erro desconhecido';
+  if (e.code === '42501' || /row-level security|permission denied/i.test(e.message || ''))
+    return 'Sem permissão para gravar: seu usuário não está na tabela "editores".';
+  if (e.code === '23505') return 'Registro duplicado na nuvem (' + (e.details || e.message) + '). Recarregue da nuvem e tente de novo.';
+  if (e.code === '23503') return 'Referência inexistente na nuvem (' + (e.details || e.message) + ').';
+  return e.message || String(e);
+}
+
+// ── estado / permissões ──
+const sbConfig = () => {
+  let c = {}; try { c = JSON.parse(localStorage.getItem('sb_config') || '{}'); } catch (e) {}
+  return { url: SB_CONFIG.url || c.url || '', anonKey: SB_CONFIG.anonKey || c.anonKey || '' };
+};
+const sbCanWrite = () => !SB.enabled || (SB.loaded && SB.isEditor);
+function sbStatus(st, msg) { SB.status = st; SB.msg = msg || ''; sbRender(); }
+
+async function sbCheckEditor() {
+  SB.isEditor = false;
+  if (!SB.client || !SB.user) return;
+  try {
+    const { data, error } = await SB.client.from('editores').select('user_id').eq('user_id', SB.user.id).limit(1);
+    SB.isEditor = !error && !!(data && data.length);
+  } catch (e) { SB.isEditor = false; }
+}
+
+// ── boot ──
+async function sbBoot() {
+  const cfg = sbConfig();
+  document.getElementById('sb-cfg-url').value = cfg.url;
+  document.getElementById('sb-cfg-key').value = cfg.anonKey;
+  if (SB_CONFIG.url) { document.getElementById('sb-cfg-url').disabled = true; document.getElementById('sb-cfg-key').disabled = true; }
+  if (!cfg.url || !cfg.anonKey) { sbStatus('off', 'Supabase não configurado — dados só neste navegador'); return; }
+  if (!window.supabase) { sbStatus('err', 'Biblioteca supabase-js não carregou (sem internet?) — modo somente local'); return; }
+  SB.enabled = true;
+  SB.client = window.supabase.createClient(cfg.url, cfg.anonKey, { auth: { persistSession: true, autoRefreshToken: true } });
+  SB.client.auth.onAuthStateChange((ev, session) => {
+    setTimeout(async () => { SB.user = session?.user || null; await sbCheckEditor(); sbRender(); }, 0);
+  });
+  window.addEventListener('online', () => { if (SB.loaded && SB.dirty) sbSchedule(); });
+  sbStatus('loading', 'Conectando…');
+  try { const { data } = await SB.client.auth.getSession(); SB.user = data?.session?.user || null; } catch (e) {}
+  await sbCheckEditor();
+  await sbPull({ first: true });
+}
+
+// ── pull ──
+async function sbFetchAll(t) {
+  const out = [], step = 1000;
+  for (let from = 0; ; from += step) {
+    let q = SB.client.from(t.t).select(sbCols(t).join(','));
+    t.pk.forEach(k => { q = q.order(k); });
+    const { data, error } = await q.range(from, from + step - 1);
+    if (error) throw error;
+    out.push(...data);
+    if (data.length < step) break;
+  }
+  return out;
+}
+function sbReplaceLocal(remote) {
+  DB.run('PRAGMA foreign_keys = OFF');
+  DB.run('BEGIN');
+  try {
+    [...SB_TABLES].reverse().forEach(t => DB.run(`DELETE FROM ${t.t}`));
+    SB_TABLES.forEach(t => {
+      const cols = sbCols(t);
+      const st = DB.prepare(`INSERT INTO ${t.t} (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`);
+      (remote[t.t] || []).forEach(raw => { const r = sbRow(t, raw); st.run(cols.map(c => sbToLocal(t, c, r[c]))); });
+      st.free();
+    });
+    DB.run('COMMIT');
+  } catch (e) { try { DB.run('ROLLBACK'); } catch (_) {} throw e; }
+  finally { DB.run('PRAGMA foreign_keys = ON'); }
+}
+async function sbPull(opts = {}) {
+  sbStatus('loading', 'Carregando da nuvem…');
+  const remote = {};
+  try { for (const t of SB_TABLES) remote[t.t] = await sbFetchAll(t); }
+  catch (e) {
+    console.error(e);
+    SB.loaded = false;
+    sbStatus(sbIsNet(e) ? 'offline' : 'err', (sbIsNet(e) ? 'Sem conexão com o Supabase' : sbErr(e)) + ' — somente leitura (cópia local)');
+    return false;
+  }
+  const nLocal = (query('SELECT COUNT(*) n FROM partidas')[0]?.n || 0) + (query('SELECT COUNT(*) n FROM times')[0]?.n || 0);
+  const remotoVazio = !remote.partidas.length && !remote.times.length;
+  // adoção: nuvem vazia + dados locais antigos
+  if (opts.first && remotoVazio && nLocal > 0 && SB.isEditor &&
+      confirm(`A base do Supabase está vazia e este navegador tem dados locais (${nLocal} registros de times/partidas).\n\nEnviar os dados locais para o Supabase agora?`)) {
+    SB.snap = sbSnapFromRemote(remote); SB.loaded = true; SB.conflitos = [];
+    const dup = sbDedupLocal();
+    if (dup) toast(`${dup} partidas duplicadas receberam identificador automático.`);
+    await sbPush({ force: true });
+    refreshAll();
+    return true;
+  }
+  if (nLocal > 0 && !remotoVazio && !localStorage.getItem('football_db_v2_pre_supabase')) {
+    try { localStorage.setItem('football_db_v2_pre_supabase', localStorage.getItem('football_db_v2') || ''); } catch (e) {}
+  }
+  sbReplaceLocal(remote);
+  SB.snap = sbSnapFromRemote(remote);
+  SB.loaded = true; SB.conflitos = []; SB.blocked = false; SB.dirty = false; SB.lastSync = new Date();
+  try { localStorage.setItem('football_db_v2', JSON.stringify(Array.from(DB.export()))); } catch (e) {}
+  refreshAll();
+  sbStatus('ok');
+  return true;
+}
+
+// ── push (diff) ──
+function sbSchedule() {
+  if (!SB.enabled || !SB.loaded || !SB.isEditor) return;
+  SB.dirty = true;
+  clearTimeout(SB.timer);
+  SB.timer = setTimeout(() => sbPush(), 800);
+  sbRender();
+}
+async function sbEnviar(t, items, upd) {
+  const CH = 500;
+  const send = rows => upd
+    ? SB.client.from(t.t).upsert(rows, { onConflict: t.pk.join(',') })
+    : SB.client.from(t.t).insert(rows);
+  for (let i = 0; i < items.length; i += CH) {
+    const ch = items.slice(i, i + CH);
+    const { error } = await send(ch.map(v => v.row));
+    if (!error) { ch.forEach(v => SB.snap[t.t].set(sbKey(t, v.row), v)); continue; }
+    if (t.t === 'partidas' && error.code === '23505') {           // linha a linha para isolar os conflitos
+      for (const v of ch) {
+        const r = await send([v.row]);
+        if (!r.error) { SB.snap[t.t].set(sbKey(t, v.row), v); continue; }
+        if (sbIsChaveErr(r.error)) { if (!SB.conflitos.some(c => c.id === v.row.id)) SB.conflitos.push({ id: v.row.id }); continue; }
+        throw r.error;
+      }
+      continue;
+    }
+    throw error;
+  }
+}
+async function sbExcluir(t, keys) {
+  if (!keys.length) return;
+  if (t.pk.length === 1) {
+    for (let i = 0; i < keys.length; i += 200) {
+      const ch = keys.slice(i, i + 200);
+      const ids = ch.map(k => SB.snap[t.t].get(k).row[t.pk[0]]);
+      const { error } = await SB.client.from(t.t).delete().in(t.pk[0], ids);
+      if (error) throw error;
+      ch.forEach(k => SB.snap[t.t].delete(k));
+    }
+  } else {
+    for (const k of keys) {
+      const row = SB.snap[t.t].get(k).row;
+      let q = SB.client.from(t.t).delete();
+      t.pk.forEach(c => { q = q.eq(c, row[c]); });
+      const { error } = await q;
+      if (error) throw error;
+      SB.snap[t.t].delete(k);
+    }
+  }
+}
+async function sbPush(opts = {}) {
+  if (!SB.enabled || !SB.loaded || !SB.isEditor) return;
+  if (SB.pushing) { SB.again = true; return; }
+  if (SB.blocked && !opts.force) return;
+  SB.pushing = true; SB.blocked = false;
+  clearTimeout(SB.timer);
+  sbStatus('saving', 'Enviando alterações…');
+  try {
+    const cur = sbSnapshot();
+    const ign = new Set(SB.conflitos.map(c => c.id));
+    const dels = {}; let nDel = 0, base = 0;
+    SB_TABLES.forEach(t => {
+      base += SB.snap[t.t].size;
+      dels[t.t] = [...SB.snap[t.t].keys()].filter(k => !cur[t.t].has(k));
+      nDel += dels[t.t].length;
+    });
+    if (nDel > 50 && nDel > base * 0.2 && !opts.force) {
+      SB.blocked = true;
+      sbStatus('err', `Envio pausado: ${nDel} exclusões de uma vez (proteção contra apagar a base por engano). Revise na aba Conexão.`);
+      return;
+    }
+    let inseriu = false;
+    for (const t of SB_TABLES) {
+      const novos = [], alt = [];
+      cur[t.t].forEach((v, k) => {
+        if (t.t === 'partidas' && ign.has(v.row.id)) return;
+        const old = SB.snap[t.t].get(k);
+        if (!old) novos.push(v); else if (old.j !== v.j) alt.push(v);
+      });
+      await sbEnviar(t, novos, false);
+      await sbEnviar(t, alt, true);
+      if (novos.length) inseriu = true;
+    }
+    for (const t of [...SB_TABLES].reverse()) await sbExcluir(t, dels[t.t]);
+    if (inseriu) { try { await SB.client.rpc('resync_sequences'); } catch (e) {} }
+    SB.dirty = false; SB.lastSync = new Date();
+    if (SB.conflitos.length) { sbStatus('warn', `${SB.conflitos.length} partida(s) em conflito aguardando identificação`); }
+    else sbStatus('ok');
+  } catch (e) {
+    console.error(e);
+    if (sbIsNet(e)) sbStatus('offline', 'Sem conexão — alterações ficam pendentes e serão reenviadas');
+    else sbStatus('err', sbErr(e));
+  } finally {
+    SB.pushing = false;
+    if (SB.again) { SB.again = false; sbSchedule(); }
+  }
+}
+function sbEnviarAgora() {
+  if (!SB.enabled) return toast('Supabase não configurado.', true);
+  if (!SB.isEditor) return toast('Entre como editor para enviar.', true);
+  if (SB.blocked && !confirm('Há uma exclusão em massa pendente. Enviar mesmo assim?')) return;
+  sbPush({ force: SB.blocked });
+}
+async function sbRecarregar() {
+  if (!SB.enabled) return toast('Supabase não configurado.', true);
+  if (SB.dirty && !confirm('Há alterações ainda não enviadas. Recarregar da nuvem vai descartá-las. Continuar?')) return;
+  const ok = await sbPull();
+  if (ok) toast('Dados recarregados da nuvem.');
+}
+
+// ── identificação única: checagem local ──
+function sbExisteChave(row, ignorarId) {
+  return query(`SELECT id,data,desempate,gols_casa,gols_fora,fase FROM partidas
+    WHERE competicao_id IS ? AND ano=? AND time_casa_id=? AND time_fora_id=? AND desempate=? AND id<>?`,
+    [row.competicao_id ?? null, row.ano, row.time_casa_id, row.time_fora_id, (row.desempate || '').trim(), ignorarId ?? -1]);
+}
+function sbSugestaoId(row) {
+  const dataOk = row.data && !/-01-01$/.test(row.data);
+  const cands = [];
+  if (dataOk) cands.push(row.data);
+  for (let n = 2; n < 500; n++) cands.push((dataOk ? row.data + ' ' : '') + '#' + n);
+  return cands.find(c => !sbExisteChave({ ...row, desempate: c }, row.id).length) || ('#' + Date.now());
+}
+function sbDedupLocal() {
+  const rows = query('SELECT id,competicao_id,ano,time_casa_id,time_fora_id,desempate,data FROM partidas ORDER BY id');
+  const seen = new Set(); let n = 0;
+  rows.forEach(r => {
+    const k = [r.competicao_id ?? 'x', r.ano, r.time_casa_id, r.time_fora_id, r.desempate].join('|');
+    if (!seen.has(k)) { seen.add(k); return; }
+    const novo = sbSugestaoId({ ...r, desempate: r.desempate });
+    exec('UPDATE partidas SET desempate=? WHERE id=?', [novo, r.id]);
+    seen.add([r.competicao_id ?? 'x', r.ano, r.time_casa_id, r.time_fora_id, novo].join('|'));
+    n++;
+  });
+  return n;
+}
+function sbDedupLocalUI() {
+  if (!sbCanWrite()) return toast('Somente leitura: entre como editor.', true);
+  const n = sbDedupLocal();
+  if (n) { saveDB(); refreshAll(); }
+  toast(n ? `${n} partidas duplicadas receberam identificador (data ou #2, #3…).` : 'Nenhuma duplicata local encontrada.');
+}
+
+// ── conflitos vindos do envio (importações em massa etc.) ──
+const sbNomeTime = id => TIMES.find(t => t.id == id)?.nome || ('#' + id);
+const sbNomeComp = id => id == null ? 'Sem competição' : (COMPS.find(c => c.id == id)?.nome || ('#' + id));
+const sbDataBR = d => d && /^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : (d || '');
+function sbDesc(r) {
+  return `${sbEsc(sbNomeTime(r.time_casa_id))} <b>${r.gols_casa}×${r.gols_fora}</b> ${sbEsc(sbNomeTime(r.time_fora_id))} · ${sbEsc(sbNomeComp(r.competicao_id))} ${r.ano}` +
+    (r.data ? ' · ' + sbDataBR(r.data) : '') + (r.fase ? ' · ' + sbEsc(r.fase) : '') + (r.desempate ? ` <span class="tag-id">${sbEsc(r.desempate)}</span>` : '');
+}
+async function sbBuscaRemota(row) {
+  try {
+    let q = SB.client.from('partidas').select('*').eq('ano', row.ano).eq('time_casa_id', row.time_casa_id)
+      .eq('time_fora_id', row.time_fora_id).eq('desempate', row.desempate || '');
+    q = row.competicao_id == null ? q.is('competicao_id', null) : q.eq('competicao_id', row.competicao_id);
+    const { data } = await q.limit(1);
+    return (data && data[0]) || null;
+  } catch (e) { return null; }
+}
+async function sbAbrirConflitos() {
+  const box = document.getElementById('conf-lista');
+  document.getElementById('modal-conflitos').classList.add('open');
+  SB.conflitos = SB.conflitos.filter(c => query('SELECT 1 FROM partidas WHERE id=?', [c.id]).length);
+  if (!SB.conflitos.length) { box.innerHTML = '<p class="hint">Nenhum conflito pendente. 🎉</p>'; sbRender(); return; }
+  box.innerHTML = '<p class="hint">Carregando…</p>';
+  let html = '';
+  for (const c of SB.conflitos.slice(0, 50)) {
+    const row = query('SELECT * FROM partidas WHERE id=?', [c.id])[0];
+    let ex = sbExisteChave(row, row.id)[0] || null, onde = 'neste navegador';
+    if (!ex) { ex = await sbBuscaRemota(row); onde = 'na nuvem'; }
+    SB.confEx[c.id] = ex ? ex.id : null;
+    html += `<div class="conf-box" data-id="${c.id}">
+      <div><b>Nova:</b> ${sbDesc(row)}</div>
+      <div style="margin-top:4px"><b>Já existe ${onde}:</b> ${ex ? sbDesc({ ...row, ...ex }) : '—'}</div>
+      <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <input type="text" id="cf-id-${c.id}" value="${sbEsc(sbSugestaoId(row))}" style="max-width:200px" title="Identificador que diferencia as duas partidas">
+        <button class="btn btn-primary" onclick="sbConfManter(${c.id})">São jogos diferentes → usar identificador</button>
+        <button class="btn btn-ghost" onclick="sbConfSubstituir(${c.id})">Mesma partida → substituir a existente</button>
+        <button class="btn btn-ghost" onclick="sbConfDescartar(${c.id})">Mesma partida → descartar esta</button>
+      </div></div>`;
+  }
+  if (SB.conflitos.length > 50) html += `<p class="hint">Mostrando 50 de ${SB.conflitos.length}. Resolva e abra novamente, ou use “Identificar todos automaticamente”.</p>`;
+  box.innerHTML = html;
+}
+function sbConfFim(id) {
+  SB.conflitos = SB.conflitos.filter(c => c.id !== id);
+  saveDB();
+  refreshAll();
+  if (SB.conflitos.length) sbAbrirConflitos();
+  else { document.getElementById('modal-conflitos').classList.remove('open'); sbRender(); }
+}
+function sbConfManter(id) {
+  const row = query('SELECT * FROM partidas WHERE id=?', [id])[0];
+  const v = (document.getElementById('cf-id-' + id).value || '').trim();
+  if (!v) return toast('Informe um identificador (data, "ida", "jogo 2"…).', true);
+  if (sbExisteChave({ ...row, desempate: v }, id).length) return toast('Esse identificador também já existe. Escolha outro.', true);
+  exec('UPDATE partidas SET desempate=? WHERE id=?', [v, id]);
+  sbConfFim(id);
+}
+function sbConfDescartar(id) {
+  if (!confirm('Descartar esta partida (a existente permanece)?')) return;
+  exec('DELETE FROM partidas WHERE id=?', [id]);
+  sbConfFim(id);
+}
+function sbConfSubstituir(id) {
+  const exId = SB.confEx[id];
+  if (!exId) return toast('Não foi possível localizar a partida existente.', true);
+  if (!confirm('Substituir os dados da partida existente pelos desta?')) return;
+  exec('DELETE FROM partidas WHERE id=?', [exId]);
+  exec('UPDATE partidas SET id=? WHERE id=?', [exId, id]);
+  sbConfFim(id);
+}
+function sbConfAuto() {
+  let n = 0;
+  SB.conflitos.slice().forEach(c => {
+    const row = query('SELECT * FROM partidas WHERE id=?', [c.id])[0];
+    if (!row) return;
+    exec('UPDATE partidas SET desempate=? WHERE id=?', [sbSugestaoId(row), c.id]); n++;
+  });
+  SB.conflitos = [];
+  saveDB(); refreshAll();
+  document.getElementById('modal-conflitos').classList.remove('open');
+  toast(`${n} partidas identificadas automaticamente.`);
+  sbRender();
+}
+
+// ── login ──
+async function sbLogin() {
+  if (!SB.client) return toast('Configure e salve o projeto primeiro.', true);
+  const email = document.getElementById('sb-login-email').value.trim();
+  const password = document.getElementById('sb-login-pass').value;
+  if (!email || !password) return toast('Informe e-mail e senha.', true);
+  const { error } = await SB.client.auth.signInWithPassword({ email, password });
+  if (error) return toast('Login: ' + error.message, true);
+  document.getElementById('sb-login-pass').value = '';
+  await new Promise(r => setTimeout(r, 300));
+  SB.user = (await SB.client.auth.getSession()).data?.session?.user || SB.user;
+  await sbCheckEditor();
+  sbRender();
+  toast(SB.isEditor ? 'Conectado como editor.' : 'Conectado, mas este usuário não está em "editores" (somente leitura).', !SB.isEditor);
+}
+async function sbLogout() {
+  if (SB.dirty && !confirm('Há alterações não enviadas. Sair mesmo assim?')) return;
+  await SB.client.auth.signOut(); SB.user = null; SB.isEditor = false; sbRender();
+}
+function sbSalvarConfig() {
+  let url = document.getElementById('sb-cfg-url').value.trim().replace(/\/+$/, '').replace(/\/rest\/v1$/, '');
+  const anonKey = document.getElementById('sb-cfg-key').value.trim();
+  if (!/^https:\/\/.+/.test(url) || !anonKey) return toast('Informe a URL (https://…) e a anon key.', true);
+  localStorage.setItem('sb_config', JSON.stringify({ url, anonKey }));
+  location.reload();
+}
+function sbLimparConfig() {
+  if (!confirm('Desconectar do Supabase? A cópia local permanece neste navegador.')) return;
+  localStorage.removeItem('sb_config'); location.reload();
+}
+
+// ── interface de status ──
+function sbRender() {
+  const chip = document.getElementById('sb-chip');
+  if (!chip) return;
+  let cls = '', t1 = '', t2 = '';
+  const who = SB.user ? (SB.isEditor ? 'Editor · ' : 'Sem permissão · ') + (SB.user.email || '') : 'Leitura · entre para editar';
+  switch (SB.status) {
+    case 'off':     cls = ''; t1 = '☁️ Somente local'; t2 = 'Supabase não configurado'; break;
+    case 'loading': cls = 'warn'; t1 = '☁️ Conectando…'; t2 = SB.msg; break;
+    case 'saving':  cls = 'warn'; t1 = '☁️ Salvando…'; t2 = who; break;
+    case 'ok':      cls = 'ok'; t1 = SB.dirty ? '☁️ Alterações pendentes' : '☁️ Sincronizado'; t2 = who; break;
+    case 'warn':    cls = 'warn'; t1 = '☁️ Atenção'; t2 = SB.msg; break;
+    case 'offline': cls = 'warn'; t1 = '☁️ Sem conexão'; t2 = SB.loaded ? 'Pendências serão reenviadas' : 'Somente leitura (cópia local)'; break;
+    default:        cls = 'err'; t1 = '☁️ Erro'; t2 = SB.msg;
+  }
+  chip.className = 'sb-chip ' + cls;
+  chip.innerHTML = `<b>${t1}</b><small>${sbEsc(t2)}</small>`;
+
+  const msgFull = SB.msg ? `<div class="banner ${SB.status === 'err' ? 'err' : 'warn'}">${sbEsc(SB.msg)}</div>` : '';
+  const conf = SB.conflitos.length
+    ? `<div class="banner warn">⚠️ ${SB.conflitos.length} partida(s) em conflito de identificação. <button class="btn btn-primary" onclick="sbAbrirConflitos()">Resolver</button></div>` : '';
+  const ro = SB.enabled && !sbCanWrite()
+    ? `<div class="banner">🔒 Modo leitura. <a href="#" onclick="showPage('conexao');return false" style="color:var(--green)">Entre como editor</a> para incluir ou editar partidas.</div>` : '';
+  const pb = document.getElementById('partidas-banner'); if (pb) pb.innerHTML = conf + ro + (SB.status === 'err' || SB.status === 'offline' ? msgFull : '');
+  const cb = document.getElementById('conexao-banner'); if (cb) cb.innerHTML = msgFull + conf;
+
+  const li = document.getElementById('sb-login-info'), lf = document.getElementById('sb-login-form');
+  if (li && lf) {
+    if (SB.user) {
+      lf.style.display = 'none'; li.style.display = 'block';
+      li.innerHTML = `<p style="margin-bottom:12px">${sbEsc(SB.user.email || '')}<br><span class="hint ${SB.isEditor ? '' : 'bad'}">${SB.isEditor ? '✔ Editor autorizado' : '✖ Não está em "editores" — somente leitura'}</span></p><button class="btn btn-ghost" onclick="sbLogout()">Sair</button>`;
+    } else { lf.style.display = 'block'; li.style.display = 'none'; }
+  }
+  const si = document.getElementById('sb-sync-info');
+  if (si) {
+    const n = q => query(q)[0]?.n ?? 0;
+    si.innerHTML = SB.enabled
+      ? `Status: <b>${sbEsc(t1.replace('☁️ ', ''))}</b><br>Partidas: <b>${n('SELECT COUNT(*) n FROM partidas')}</b> · Times: <b>${n('SELECT COUNT(*) n FROM times')}</b><br>` +
+        `Última sincronização: ${SB.lastSync ? SB.lastSync.toLocaleString('pt-BR') : '—'}<br>Conflitos: <b>${SB.conflitos.length}</b>`
+      : 'Configure o projeto ao lado para sincronizar.';
+  }
+}
+
+// ═══════════════ PARTIDAS: lista paginada ═══════════════
+const PG = { page: 0, size: 50 };
+function filtrarPartidas() { PG.page = 0; carregarPartidas(); }
+function pgIr(d) { PG.page = Math.max(0, PG.page + d); carregarPartidas(); }
+
+function renderPartidasTable(rows) {
+  if (!rows.length) return `<div class="empty-state"><div class="icon">📋</div><p>Nenhuma partida.</p></div>`;
+  const pode = sbCanWrite();
+  const trs = rows.map(r => {
+    const nc = r.nivel_casa ? `<span class="badge badge-n${r.nivel_casa}">N${r.nivel_casa}</span>` : '';
+    const nf = r.nivel_fora ? `<span class="badge badge-n${r.nivel_fora}">N${r.nivel_fora}</span>` : '';
+    const pc = parseFloat(r.pts_casa || 0), pf = parseFloat(r.pts_fora || 0);
+    const pen = r.gols_pen_casa != null ? `<div style="font-size:11px;color:var(--muted)">pên. ${r.gols_pen_casa}×${r.gols_pen_fora}</div>` : '';
+    const desc = `${sbDataBR(r.data) || r.ano} — ${r.casa || ''} ${r.gols_casa}×${r.gols_fora} ${r.fora || ''} (${r.comp || '—'})`;
+    const acoes = r.id == null ? '' : (pode
+      ? `<button class="icon-btn" title="Editar" onclick="abrirFormPartida(${r.id})">✏️</button><button class="icon-btn" title="Excluir" onclick="excluirPartida(${r.id}, ${sbEsc(JSON.stringify(desc))})">🗑</button>`
+      : `<button class="icon-btn" title="Ver" onclick="abrirFormPartida(${r.id})">👁</button>`);
+    return `<tr>
+      <td style="color:var(--muted);font-size:12px;white-space:nowrap">${sbDataBR(r.data) || '<span title="data desconhecida">' + (r.ano || '—') + '</span>'}</td>
+      <td style="text-align:right;font-weight:600">${sbEsc(r.casa || '')} ${nc}</td>
+      <td class="score-cell">${r.gols_casa} × ${r.gols_fora}${pen}${r.desempate ? `<span class="tag-id" title="Identificador extra">${sbEsc(r.desempate)}</span>` : ''}</td>
+      <td style="font-weight:600">${nf} ${sbEsc(r.fora || '')}</td>
+      <td style="text-align:right"><span class="pts-badge ${pc < 0 ? 'neg' : ''}" style="font-size:12px">${pc >= 0 ? '+' : ''}${pc.toFixed(1)}</span></td>
+      <td><span class="pts-badge ${pf < 0 ? 'neg' : ''}" style="font-size:12px">${pf >= 0 ? '+' : ''}${pf.toFixed(1)}</span></td>
+      <td style="color:var(--muted);font-size:12px">${sbEsc(r.comp || '—')}${r.validada ? '<span class="tag-val" title="Validada em 2+ fontes">✔</span>' : ''}</td>
+      <td style="white-space:nowrap">${acoes}</td></tr>`;
+  }).join('');
+  return `<table><thead><tr><th>Data</th><th style="text-align:right">Casa</th><th style="text-align:center">Placar</th><th>Fora</th><th style="text-align:right">Pts Casa</th><th>Pts Fora</th><th>Competição</th><th></th></tr></thead><tbody>${trs}</tbody></table>`;
+}
+
+function carregarPartidas() {
+  if (!document.getElementById('partidas-table')) return;
+  const tid = document.getElementById('f-time')?.value, ano = document.getElementById('f-ano')?.value;
+  const fComp = document.getElementById('f-comp')?.value || '', fVal = document.getElementById('f-val')?.value || '';
+  const busca = (document.getElementById('f-busca')?.value || '').trim();
+  const selComp = document.getElementById('f-comp');
+  if (selComp && selComp.options.length !== COMPS.length + 2) {
+    selComp.innerHTML = '<option value="">Todas</option><option value="NULL">Sem competição</option>' +
+      COMPS.slice().sort((a, b) => a.nome.localeCompare(b.nome)).map(c => `<option value="${c.id}">${sbEsc(c.nome)}</option>`).join('');
+    selComp.value = fComp;
+  }
+  let w = ' WHERE 1=1'; const params = [];
+  if (tid) { w += ' AND (p.time_casa_id=? OR p.time_fora_id=?)'; params.push(tid, tid); }
+  if (ano) { w += ' AND p.ano=?'; params.push(parseInt(ano)); }
+  if (fComp === 'NULL') w += ' AND p.competicao_id IS NULL';
+  else if (fComp) { w += ' AND p.competicao_id=?'; params.push(parseInt(fComp)); }
+  if (fVal !== '') { w += ' AND p.validada=?'; params.push(parseInt(fVal)); }
+  if (busca) {
+    w += ' AND (tc.nome LIKE ? OR tf.nome LIKE ? OR p.desempate LIKE ? OR p.fase LIKE ? OR p.observacoes LIKE ?)';
+    const b = '%' + busca + '%'; params.push(b, b, b, b, b);
+  }
+  const from = ' FROM partidas p JOIN times tc ON tc.id=p.time_casa_id JOIN times tf ON tf.id=p.time_fora_id LEFT JOIN competicoes c ON c.id=p.competicao_id';
+  const total = query('SELECT COUNT(*) n' + from + w, params)[0]?.n || 0;
+  const maxPage = Math.max(0, Math.ceil(total / PG.size) - 1);
+  if (PG.page > maxPage) PG.page = maxPage;
+  const rows = query(`SELECT p.id,p.data,p.ano,p.competicao_id,p.desempate,p.validada,tc.nome AS casa,p.gols_casa,p.gols_fora,p.gols_pen_casa,p.gols_pen_fora,tf.nome AS fora,p.nivel_casa,p.nivel_fora,p.pts_casa,p.pts_fora,COALESCE(c.nome, p.comp_sigla, '—') AS comp` +
+    from + w + ` ORDER BY CASE WHEN p.data='' THEN 1 ELSE 0 END, p.data DESC, p.id DESC LIMIT ${PG.size} OFFSET ${PG.page * PG.size}`, params);
+  document.getElementById('partidas-table').innerHTML = renderPartidasTable(rows);
+  document.getElementById('partidas-pager').innerHTML = total
+    ? `${total.toLocaleString('pt-BR')} partidas · página ${PG.page + 1} de ${maxPage + 1}
+       <button class="btn btn-ghost" ${PG.page <= 0 ? 'disabled' : ''} onclick="pgIr(-1)">‹</button>
+       <button class="btn btn-ghost" ${PG.page >= maxPage ? 'disabled' : ''} onclick="pgIr(1)">›</button>` : '';
+  sbRender();
+}
+
+function excluirPartida(id, desc) {
+  if (!sbCanWrite()) return toast('Somente leitura: entre como editor na aba Conexão.', true);
+  if (!confirm(`Excluir a partida:\n${desc}\n\nEssa ação não pode ser desfeita.`)) return;
+  exec('DELETE FROM partidas WHERE id=?', [id]);
+  saveDB(); refreshAll();
+  toast('Partida excluída.');
+}
+
+// ═══════════════ PARTIDAS: formulário de inclusão/edição ═══════════════
+const $pf = id => document.getElementById('pf-' + id);
+let PF = { orig: null, side: null };
+
+function pfTimeId(txt) {
+  const s = (txt || '').trim().toLowerCase();
+  if (!s) return null;
+  return TIMES.find(t => t.nome.toLowerCase() === s)?.id ?? null;
+}
+function pfPreencherListas() {
+  document.getElementById('dl-times').innerHTML = TIMES.map(t => `<option value="${sbEsc(t.nome)}">${sbEsc(t.nome_curto || '')}</option>`).join('');
+  $pf('comp').innerHTML = '<option value="">— Sem campeonato —</option>' +
+    COMPS.slice().sort((a, b) => a.nome.localeCompare(b.nome)).map(c => `<option value="${c.id}">${sbEsc(c.nome)} (${c.multiplicador}×)</option>`).join('');
+}
+function abrirFormPartida(id) {
+  if (id != null && !sbCanWrite()) { /* visualização */ }
+  else if (!sbCanWrite()) return toast('Somente leitura: entre como editor na aba Conexão.', true);
+  pfPreencherListas();
+  const r = id != null ? query('SELECT * FROM partidas WHERE id=?', [id])[0] : null;
+  PF.orig = r;
+  $pf('id').value = r ? r.id : '';
+  document.getElementById('pf-titulo').textContent = r ? 'Editar partida #' + r.id : 'Nova Partida';
+  $pf('comp').value = r?.competicao_id ?? '';
+  $pf('ano').value = r?.ano ?? new Date().getFullYear();
+  $pf('casa').value = r ? sbNomeTime(r.time_casa_id) : '';
+  $pf('fora').value = r ? sbNomeTime(r.time_fora_id) : '';
+  $pf('gc').value = r?.gols_casa ?? 0; $pf('gf').value = r?.gols_fora ?? 0;
+  $pf('pc').value = r?.gols_pen_casa ?? ''; $pf('pf').value = r?.gols_pen_fora ?? '';
+  $pf('data').value = r?.data ?? '';
+  $pf('fase').value = r?.fase ?? '';
+  $pf('mando').value = r?.mando || 'normal';
+  $pf('desempate').value = r?.desempate ?? '';
+  $pf('fontes').value = r?.fontes ?? '';
+  $pf('obs').value = r?.observacoes ?? '';
+  $pf('validada').checked = !!r?.validada;
+  document.getElementById('pf-conflito').innerHTML = '';
+  document.getElementById('modal-partida').classList.add('open');
+  pfAlterou();
+}
+function fecharFormPartida() { document.getElementById('modal-partida').classList.remove('open'); }
+function pfDataMudou() {
+  const d = $pf('data').value;
+  if (/^\d{4}-/.test(d)) $pf('ano').value = d.slice(0, 4);
+  pfAlterou();
+}
+
+function pfLer() {
+  const num = id => { const v = $pf(id).value; return v === '' ? null : parseInt(v); };
+  return {
+    competicao_id: $pf('comp').value === '' ? null : parseInt($pf('comp').value),
+    ano: num('ano'),
+    time_casa_id: pfTimeId($pf('casa').value), time_fora_id: pfTimeId($pf('fora').value),
+    gols_casa: num('gc'), gols_fora: num('gf'), gols_pen_casa: num('pc'), gols_pen_fora: num('pf'),
+    data: $pf('data').value || '', fase: $pf('fase').value.trim() || null, mando: $pf('mando').value,
+    desempate: $pf('desempate').value.trim(), fontes: $pf('fontes').value.trim() || null,
+    observacoes: $pf('obs').value.trim() || null, validada: $pf('validada').checked ? 1 : 0
+  };
+}
+function pfAlterou() {
+  const r = pfLer();
+  const h = (k, txt, v) => { const el = document.getElementById('pf-' + k + '-hint'); el.innerHTML = txt && !v ? `não encontrado — <a href="#" onclick="abrirNovoTime('${k}');return false" style="color:var(--green)">criar time</a>` : ''; el.className = 'hint warn'; };
+  h('casa', $pf('casa').value.trim(), r.time_casa_id); h('fora', $pf('fora').value.trim(), r.time_fora_id);
+  pfChecarConflito(r, false); pfPreview(r);
+}
+function pfChecarConflito(r, focar) {
+  const box = document.getElementById('pf-conflito');
+  box.innerHTML = '';
+  if (!r.time_casa_id || !r.time_fora_id || r.ano == null || r.time_casa_id === r.time_fora_id) return false;
+  const ex = sbExisteChave(r, PF.orig?.id ?? -1);
+  if (!ex.length) return false;
+  const base = { ...r };
+  const chips = [];
+  if (r.data) chips.push(r.data);
+  ['Ida', 'Volta', '1º jogo', '2º jogo', 'Jogo extra', 'Desempate'].forEach(x => chips.push(x));
+  if (r.fase) chips.push(r.fase);
+  const livres = [...new Set(chips)].filter(c => !sbExisteChave({ ...base, desempate: c }, PF.orig?.id ?? -1).length);
+  box.innerHTML = `<div class="conf-box">
+    <b>⚠️ Já existe uma partida com essa identificação.</b>
+    ${ex.map(e => `<div style="margin-top:6px">• ${sbDesc({ ...base, ...e })}</div>`).join('')}
+    <div style="margin-top:10px">São jogos diferentes? Informe a <b>data da partida</b> ou um <b>identificador extra</b> (qualquer texto que diferencie):</div>
+    <div style="margin-top:8px">${livres.map(c => `<span class="chip" onclick="pfUsarId(${sbEsc(JSON.stringify(JSON.stringify(c)))})">${sbEsc(c)}</span>`).join('')}</div>
+    ${ex.length ? `<div style="margin-top:8px"><a href="#" style="color:var(--green)" onclick="abrirFormPartida(${ex[0].id});return false">É a mesma partida? Editar a existente →</a></div>` : ''}</div>`;
+  if (focar) { (r.data ? $pf('desempate') : $pf('data')).focus(); }
+  return true;
+}
+function pfUsarId(js) { $pf('desempate').value = JSON.parse(js); pfAlterou(); }
+function pfPreview(r) {
+  const el = document.getElementById('pf-preview');
+  if (!r.time_casa_id || !r.time_fora_id || r.ano == null || r.gols_casa == null || r.gols_fora == null || r.time_casa_id === r.time_fora_id) { el.style.display = 'none'; return; }
+  try {
+    const nc = resolveNivel(r.time_casa_id, r.ano), nf = resolveNivel(r.time_fora_id, r.ano);
+    const mc = r.competicao_id ? (COMPS.find(c => c.id == r.competicao_id)?.multiplicador ?? 1) : 1;
+    const p = calcPontuacao(r.gols_casa, r.gols_fora, nc, nf, r.mando, mc);
+    el.innerHTML = `<span style="color:var(--muted)">${sbEsc(sbNomeTime(r.time_casa_id))}</span> <span class="pts-badge ${p.ptsCasa < 0 ? 'neg' : ''}">${p.ptsCasa >= 0 ? '+' : ''}${p.ptsCasa}</span>&nbsp;&nbsp;
+      <span style="color:var(--muted)">${sbEsc(sbNomeTime(r.time_fora_id))}</span> <span class="pts-badge ${p.ptsFora < 0 ? 'neg' : ''}">${p.ptsFora >= 0 ? '+' : ''}${p.ptsFora}</span>
+      <span style="color:var(--muted);font-size:12px;margin-left:12px">níveis: ${nc ?? '?'} × ${nf ?? '?'} · ×${parseFloat(mc).toFixed(1)} comp</span>`;
+    el.style.display = 'block';
+  } catch (e) { el.style.display = 'none'; }
+}
+
+function pfSalvar() {
+  if (!sbCanWrite()) return toast('Somente leitura: entre como editor na aba Conexão.', true);
+  const r = pfLer();
+  if (!r.time_casa_id || !r.time_fora_id) return toast('Escolha mandante e visitante da lista (ou crie o time).', true);
+  if (r.time_casa_id === r.time_fora_id) return toast('Mandante e visitante não podem ser o mesmo time.', true);
+  if (r.ano == null || r.ano < 1850 || r.ano > 2200) return toast('Informe o ano (ou a data) da partida.', true);
+  if (r.gols_casa == null || r.gols_fora == null || r.gols_casa < 0 || r.gols_fora < 0) return toast('Informe os gols (0 ou mais).', true);
+  if ((r.gols_pen_casa == null) !== (r.gols_pen_fora == null)) return toast('Informe os pênaltis dos dois lados, ou nenhum.', true);
+  if (r.data && r.data.slice(0, 4) != r.ano) return toast('O ano não bate com a data informada.', true);
+  if (pfChecarConflito(r, true)) return toast('Partida já cadastrada: informe a data ou um identificador extra.', true);
+
+  const orig = PF.orig;
+  const mudouBase = !orig || orig.time_casa_id !== r.time_casa_id || orig.time_fora_id !== r.time_fora_id || orig.ano !== r.ano;
+  const nc = (!mudouBase && orig.nivel_casa != null) ? orig.nivel_casa : resolveNivel(r.time_casa_id, r.ano);
+  const nf = (!mudouBase && orig.nivel_fora != null) ? orig.nivel_fora : resolveNivel(r.time_fora_id, r.ano);
+  const mc = r.competicao_id ? (COMPS.find(c => c.id == r.competicao_id)?.multiplicador ?? 1) : 1;
+  const p = calcPontuacao(r.gols_casa, r.gols_fora, nc, nf, r.mando, mc);
+  const v = [r.competicao_id, r.ano, r.time_casa_id, r.time_fora_id, r.desempate, r.data, r.fase, r.mando,
+    r.gols_casa, r.gols_fora, r.gols_pen_casa, r.gols_pen_fora, nc, nf, p.ptsCasa, p.ptsFora, r.fontes, r.validada, r.observacoes];
+  try {
+    if (orig) exec(`UPDATE partidas SET competicao_id=?,ano=?,time_casa_id=?,time_fora_id=?,desempate=?,data=?,fase=?,mando=?,gols_casa=?,gols_fora=?,gols_pen_casa=?,gols_pen_fora=?,nivel_casa=?,nivel_fora=?,pts_casa=?,pts_fora=?,fontes=?,validada=?,observacoes=? WHERE id=?`, [...v, orig.id]);
+    else exec(`INSERT INTO partidas (competicao_id,ano,time_casa_id,time_fora_id,desempate,data,fase,mando,gols_casa,gols_fora,gols_pen_casa,gols_pen_fora,nivel_casa,nivel_fora,pts_casa,pts_fora,fontes,validada,observacoes) VALUES (${v.map(() => '?').join(',')})`, v);
+  } catch (e) { return; }
+  saveDB(); fecharFormPartida(); refreshAll();
+  toast(orig ? 'Partida atualizada.' : 'Partida registrada.');
+}
+
+// ── cadastro rápido de time ──
+function abrirNovoTime(side) {
+  PF.side = side;
+  document.getElementById('nt-nome').value = $pf(side).value.trim();
+  ['nt-curto', 'nt-uf'].forEach(i => document.getElementById(i).value = '');
+  document.getElementById('nt-pais').value = 'Brasil'; document.getElementById('nt-nivel').value = '';
+  document.getElementById('modal-novo-time').classList.add('open');
+}
+function criarTimeRapido() {
+  const nome = document.getElementById('nt-nome').value.trim();
+  if (!nome) return toast('Informe o nome do time.', true);
+  if (TIMES.some(t => t.nome.toLowerCase() === nome.toLowerCase())) return toast('Já existe um time com esse nome.', true);
+  const pais = document.getElementById('nt-pais').value.trim() || 'Brasil';
+  const uf = document.getElementById('nt-uf').value.trim().toUpperCase() || null;
+  const curto = document.getElementById('nt-curto').value.trim() || null;
+  const nivel = parseInt(document.getElementById('nt-nivel').value) || null;
+  try {
+    exec('INSERT INTO times (nome,nome_curto,pais,estado) VALUES (?,?,?,?)', [nome, curto, pais, pais === 'Brasil' ? uf : null]);
+    const id = query('SELECT last_insert_rowid() AS id')[0].id;
+    const ano = parseInt($pf('ano').value);
+    if (nivel && ano) exec('INSERT OR REPLACE INTO times_nivel (time_id,ano,nivel) VALUES (?,?,?)', [id, ano, nivel]);
+  } catch (e) { return; }
+  saveDB();
+  TIMES = query('SELECT * FROM times ORDER BY nome'); populateSelects(); pfPreencherListas();
+  $pf(PF.side).value = nome;
+  document.getElementById('modal-novo-time').classList.remove('open');
+  pfAlterou(); toast('Time criado.');
+}
+
+</script>
 </body>
 </html>
