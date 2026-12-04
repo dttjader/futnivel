@@ -229,15 +229,7 @@
     <div id="conexao-banner"></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:20px;">
       <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px;">
-        <p class="section-title">1. Projeto</p>
-        <div class="form-group" style="margin-bottom:12px"><label>Project URL</label><input type="text" id="sb-cfg-url" placeholder="https://xxxx.supabase.co"></div>
-        <div class="form-group" style="margin-bottom:12px"><label>anon public key</label><input type="text" id="sb-cfg-key" placeholder="eyJ… ou sb_publishable_…"></div>
-        <p class="hint" style="margin-bottom:12px">A chave <b>anon</b> é pública por desenho: quem protege os dados são as regras RLS do <code>schema.sql</code>. Nunca use a <code>service_role</code> aqui.</p>
-        <button class="btn btn-primary" onclick="sbSalvarConfig()">💾 Salvar e recarregar</button>
-        <button class="btn btn-ghost" style="margin-left:8px" onclick="sbLimparConfig()">Desconectar</button>
-      </div>
-      <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px;">
-        <p class="section-title">2. Login de editor</p>
+        <p class="section-title">1. Login de editor</p>
         <div id="sb-login-form">
           <div class="form-group" style="margin-bottom:12px"><label>E-mail</label><input type="email" id="sb-login-email" autocomplete="username"></div>
           <div class="form-group" style="margin-bottom:12px"><label>Senha</label><input type="password" id="sb-login-pass" autocomplete="current-password" onkeydown="if(event.key==='Enter')sbLogin()"></div>
@@ -246,7 +238,7 @@
         <div id="sb-login-info" style="display:none"></div>
       </div>
       <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px;">
-        <p class="section-title">3. Sincronização</p>
+        <p class="section-title">2. Sincronização</p>
         <div id="sb-sync-info" style="font-size:13px;margin-bottom:14px;line-height:1.6"></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="btn btn-ghost" onclick="sbRecarregar()">⬇️ Recarregar da nuvem</button>
@@ -3159,7 +3151,8 @@ function limparPendentes() {
    • Leitura pública; escrita só para usuários em public.editores (RLS)
    • saveDB() → compara com o último estado sincronizado e envia só o diff
    ═══════════════════════════════════════════════════════════════ */
-const SB_CONFIG = { url: '', anonKey: '' };   // opcional: preencha aqui (a anon key é pública; o RLS protege os dados)
+// Projeto Supabase "futnivel". A chave publishable é pública por desenho; quem protege os dados é o RLS (só editores gravam).
+const SB_CONFIG = { url: 'https://stvebkgttwzudrxqfqkb.supabase.co', anonKey: 'sb_publishable_hDyDyV-1lyiy7y7y_glVvw_fYzag1rq' };
 
 const SB = { client:null, enabled:false, user:null, isEditor:false, loaded:false,
   status:'off', msg:'', snap:{}, conflitos:[], confEx:{}, timer:null,
@@ -3240,10 +3233,7 @@ function sbErr(e) {
 }
 
 // ── estado / permissões ──
-const sbConfig = () => {
-  let c = {}; try { c = JSON.parse(localStorage.getItem('sb_config') || '{}'); } catch (e) {}
-  return { url: SB_CONFIG.url || c.url || '', anonKey: SB_CONFIG.anonKey || c.anonKey || '' };
-};
+const sbConfig = () => SB_CONFIG;
 const sbCanWrite = () => !SB.enabled || (SB.loaded && SB.isEditor);
 function sbStatus(st, msg) { SB.status = st; SB.msg = msg || ''; sbRender(); }
 
@@ -3259,9 +3249,6 @@ async function sbCheckEditor() {
 // ── boot ──
 async function sbBoot() {
   const cfg = sbConfig();
-  document.getElementById('sb-cfg-url').value = cfg.url;
-  document.getElementById('sb-cfg-key').value = cfg.anonKey;
-  if (SB_CONFIG.url) { document.getElementById('sb-cfg-url').disabled = true; document.getElementById('sb-cfg-key').disabled = true; }
   if (!cfg.url || !cfg.anonKey) { sbStatus('off', 'Supabase não configurado — dados só neste navegador'); return; }
   if (!window.supabase) { sbStatus('err', 'Biblioteca supabase-js não carregou (sem internet?) — modo somente local'); return; }
   SB.enabled = true;
@@ -3567,7 +3554,7 @@ function sbConfAuto() {
 
 // ── login ──
 async function sbLogin() {
-  if (!SB.client) return toast('Configure e salve o projeto primeiro.', true);
+  if (!SB.client) return toast('Sem conexão com o Supabase.', true);
   const email = document.getElementById('sb-login-email').value.trim();
   const password = document.getElementById('sb-login-pass').value;
   if (!email || !password) return toast('Informe e-mail e senha.', true);
@@ -3584,18 +3571,6 @@ async function sbLogout() {
   if (SB.dirty && !confirm('Há alterações não enviadas. Sair mesmo assim?')) return;
   await SB.client.auth.signOut(); SB.user = null; SB.isEditor = false; sbRender();
 }
-function sbSalvarConfig() {
-  let url = document.getElementById('sb-cfg-url').value.trim().replace(/\/+$/, '').replace(/\/rest\/v1$/, '');
-  const anonKey = document.getElementById('sb-cfg-key').value.trim();
-  if (!/^https:\/\/.+/.test(url) || !anonKey) return toast('Informe a URL (https://…) e a anon key.', true);
-  localStorage.setItem('sb_config', JSON.stringify({ url, anonKey }));
-  location.reload();
-}
-function sbLimparConfig() {
-  if (!confirm('Desconectar do Supabase? A cópia local permanece neste navegador.')) return;
-  localStorage.removeItem('sb_config'); location.reload();
-}
-
 // ── interface de status ──
 function sbRender() {
   const chip = document.getElementById('sb-chip');
@@ -3635,7 +3610,7 @@ function sbRender() {
     si.innerHTML = SB.enabled
       ? `Status: <b>${sbEsc(t1.replace('☁️ ', ''))}</b><br>Partidas: <b>${n('SELECT COUNT(*) n FROM partidas')}</b> · Times: <b>${n('SELECT COUNT(*) n FROM times')}</b><br>` +
         `Última sincronização: ${SB.lastSync ? SB.lastSync.toLocaleString('pt-BR') : '—'}<br>Conflitos: <b>${SB.conflitos.length}</b>`
-      : 'Configure o projeto ao lado para sincronizar.';
+      : 'Supabase não configurado.';
   }
 }
 
