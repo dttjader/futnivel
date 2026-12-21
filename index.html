@@ -134,7 +134,7 @@
     <a onclick="showPage('h2h')" data-page="h2h"><span class="icon">⚔️</span><span>Head-to-Head</span></a>
     <a onclick="showPage('historico')" data-page="historico"><span class="icon">📋</span><span>Histórico</span></a>
     <a onclick="showPage('times')" data-page="times"><span class="icon">👥</span><span>Times</span></a>
-    <a onclick="showPage('aliases')" data-page="aliases"><span class="icon">🔀</span><span>Aliases</span></a>
+    <a onclick="showPage('aliases')" data-page="aliases"><span class="icon">🔀</span><span>Nomes</span></a>
     <a onclick="showPage('config')" data-page="config"><span class="icon">⚙️</span><span>Pontuação</span></a>
     <a onclick="showPage('validador')" data-page="validador"><span class="icon">🔬</span><span>Validador</span></a>
     <a onclick="showPage('importar')" data-page="importar"><span class="icon">📥</span><span>Importar</span></a>
@@ -345,43 +345,30 @@
     <div class="table-wrap" id="times-table"></div>
   </div>
 
-  <!-- CONFIG -->
+  <!-- NOMES DOS TIMES -->
   <div class="page" id="page-aliases">
     <div class="page-header">
-      <div><h2>Aliases de Times</h2><p>Nomes alternativos que apontam para o mesmo clube</p></div>
-      <button class="btn btn-primary" onclick="toggleForm('form-alias')">➕ Novo Alias</button>
+      <div><h2>Nomes dos Times</h2><p>Um time pode mudar de nome — e até voltar a um nome antigo. Registre cada nome com o seu período.</p></div>
+      <button class="btn btn-primary" onclick="abrirFormNome()">➕ Novo nome</button>
     </div>
 
-    <div id="form-alias" style="display:none;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px;margin-bottom:24px;">
-      <p class="section-title">Cadastrar Alias</p>
-      <div class="form-grid">
-        <div class="form-group">
-          <label>Nome alternativo (alias)</label>
-          <input type="text" id="al-alias" placeholder="Ex: Atlético-PR">
-          <small style="color:var(--muted);font-size:11px">Nome como aparece nos dados históricos</small>
-        </div>
-        <div class="form-group">
-          <label>Time principal</label>
-          <select id="al-time-id"></select>
-          <small style="color:var(--muted);font-size:11px">Nome canônico que será usado no ranking</small>
-        </div>
-      </div>
-      <div style="display:flex;gap:12px;margin-top:16px">
-        <button class="btn btn-primary" onclick="salvarAlias()">💾 Salvar</button>
-        <button class="btn" onclick="toggleForm('form-alias')">Cancelar</button>
-      </div>
-    </div>
-
-    <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-bottom:20px;font-size:13px;color:var(--muted);">
-      <strong style="color:var(--text)">Como funciona:</strong> quando um alias é definido, toda nova importação que encontrar o nome alternativo atribui os pontos ao time principal.
-      Para consolidar partidas já importadas com nomes antigos, use o botão <strong>"🔄 Reconsolidar"</strong> — ele remapeia partidas históricas e recalcula os pontos.
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-bottom:20px;font-size:13px;color:var(--muted);line-height:1.6">
+      <strong style="color:var(--text)">Como funciona:</strong>
+      o nome do time na aba Times é o <b>nome atual</b>. Aqui ficam os nomes anteriores com <b>ano de início e de fim</b> (deixe em branco o que não souber).
+      <ul style="margin:6px 0 0 18px">
+        <li>A importação e o cadastro de partidas reconhecem <b>qualquer</b> nome do time.</li>
+        <li>As listas mostram o nome vigente <b>em cada temporada</b> (quando o período está registrado).</li>
+        <li>Ao registrar um nome com início e <b>sem fim</b>, ele vira o nome atual e o anterior é encerrado no ano anterior. Um nome antigo pode voltar: é só cadastrar um novo período.</li>
+        <li>Dois clubes cadastrados por engano como times separados? Use <b>“Mesclar times”</b> (ação explícita, com confirmação).</li>
+        <li>Informe apenas períodos reais, de preferência conferidos em mais de uma fonte.</li>
+      </ul>
     </div>
 
     <div style="display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap;align-items:center">
-      <input type="text" id="al-busca" placeholder="🔍 Filtrar aliases..." oninput="carregarAliases()" style="flex:1;min-width:200px">
-      <button class="btn btn-primary" onclick="reconsolidarAliases()" title="Remapear partidas históricas e recalcular pontos">🔄 Reconsolidar partidas</button>
-      <button class="btn" onclick="exportarAliases()" title="Exportar aliases como TSV">📤 Exportar</button>
-      <button class="btn" onclick="document.getElementById('al-import-file').click()" title="Importar aliases de TSV">📥 Importar</button>
+      <input type="text" id="al-busca" placeholder="🔍 Buscar time ou nome..." oninput="carregarAliases()" style="flex:1;min-width:200px">
+      <label style="display:flex;gap:6px;align-items:center;font-size:13px;color:var(--muted)"><input type="checkbox" id="al-todos" onchange="carregarAliases()" style="width:auto"> mostrar todos os times</label>
+      <button class="btn" onclick="exportarAliases()" title="Exportar nomes como TSV">📤 Exportar</button>
+      <button class="btn" onclick="document.getElementById('al-import-file').click()" title="Importar nomes de TSV (time_principal, nome, ano_inicio, ano_fim)">📥 Importar</button>
       <input type="file" id="al-import-file" accept=".tsv,.txt,.csv" style="display:none" onchange="importarAliasesArquivo(this)">
     </div>
 
@@ -773,7 +760,12 @@ async function initSQLite() {
         // Migração: criar tabelas novas que podem não existir em bancos antigos
         // Migração: limpar estado de times internacionais (país != 'Brasil')
         DB.run("UPDATE times SET estado=NULL WHERE pais != 'Brasil' AND estado IS NOT NULL");
-        DB.run("CREATE TABLE IF NOT EXISTS times_alias (id INTEGER PRIMARY KEY AUTOINCREMENT, alias TEXT NOT NULL UNIQUE, time_id INTEGER NOT NULL REFERENCES times(id))");
+        DB.run("CREATE TABLE IF NOT EXISTS times_nomes (id INTEGER PRIMARY KEY AUTOINCREMENT, time_id INTEGER NOT NULL REFERENCES times(id), nome TEXT NOT NULL, ano_inicio INTEGER, ano_fim INTEGER, fontes TEXT, observacoes TEXT)");
+        // Migração: aliases antigos viram nomes (sem período) e a tabela antiga é descartada
+        try {
+          DB.run("INSERT INTO times_nomes (time_id,nome) SELECT a.time_id, a.alias FROM times_alias a WHERE NOT EXISTS (SELECT 1 FROM times_nomes n WHERE n.time_id=a.time_id AND n.nome=a.alias)");
+          DB.run("DROP TABLE times_alias");
+        } catch(e) {}
         // Migração: forçar valores corretos independente do que estava salvo
         DB.run("UPDATE config_pontuacao SET valor=1.0 WHERE chave='mult_mando_casa'");
         DB.run("UPDATE config_pontuacao SET valor=1.20 WHERE chave='mult_mando_fora' AND valor!=1.20");
@@ -882,7 +874,7 @@ function applySchema() {
     CREATE TABLE IF NOT EXISTS times_nivel (id INTEGER PRIMARY KEY AUTOINCREMENT, time_id INTEGER NOT NULL REFERENCES times(id), ano INTEGER NOT NULL, nivel INTEGER NOT NULL, divisao TEXT, UNIQUE(time_id,ano));
     CREATE TABLE IF NOT EXISTS competicoes (id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT NOT NULL, tipo TEXT NOT NULL, pais TEXT, multiplicador REAL NOT NULL DEFAULT 1.0);
     CREATE TABLE IF NOT EXISTS partidas (id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL, ano INTEGER NOT NULL, competicao_id INTEGER REFERENCES competicoes(id), comp_sigla TEXT, fase TEXT, time_casa_id INTEGER NOT NULL REFERENCES times(id), time_fora_id INTEGER NOT NULL REFERENCES times(id), gols_casa INTEGER NOT NULL, gols_fora INTEGER NOT NULL, nivel_casa INTEGER, nivel_fora INTEGER, pts_casa REAL, pts_fora REAL, observacoes TEXT, desempate TEXT NOT NULL DEFAULT '', mando TEXT NOT NULL DEFAULT 'normal', gols_pen_casa INTEGER, gols_pen_fora INTEGER, fontes TEXT, validada INTEGER NOT NULL DEFAULT 0);
-    CREATE TABLE IF NOT EXISTS times_alias (id INTEGER PRIMARY KEY AUTOINCREMENT, alias TEXT NOT NULL UNIQUE, time_id INTEGER NOT NULL REFERENCES times(id));
+    CREATE TABLE IF NOT EXISTS times_nomes (id INTEGER PRIMARY KEY AUTOINCREMENT, time_id INTEGER NOT NULL REFERENCES times(id), nome TEXT NOT NULL, ano_inicio INTEGER, ano_fim INTEGER, fontes TEXT, observacoes TEXT);
     CREATE TABLE IF NOT EXISTS config_pontuacao (id INTEGER PRIMARY KEY AUTOINCREMENT, chave TEXT NOT NULL UNIQUE, valor REAL NOT NULL, descricao TEXT);
     INSERT OR IGNORE INTO config_pontuacao (chave, valor, descricao) VALUES
       ('pts_vitoria_base',100,'Pontos base por vitória (mesmo nível)'),
@@ -1037,7 +1029,7 @@ function carregarDashboard() {
   document.getElementById('d-partidas').textContent = query("SELECT COUNT(*) as n FROM partidas")[0]?.n ?? 0;
   document.getElementById('d-comps').textContent = query("SELECT COUNT(DISTINCT competicao_id) as n FROM partidas WHERE competicao_id IS NOT NULL")[0]?.n ?? 0;
   document.getElementById('d-anos').textContent = query("SELECT COUNT(DISTINCT ano) as n FROM partidas")[0]?.n ?? 0;
-  const rows = query(`SELECT p.id, p.ano, p.desempate, p.validada, p.competicao_id, p.data, tc.nome AS casa, p.gols_casa, p.gols_fora, tf.nome AS fora, p.nivel_casa, p.nivel_fora, p.pts_casa, p.pts_fora, COALESCE(c.nome, p.comp_sigla, '—') AS comp FROM partidas p JOIN times tc ON tc.id=p.time_casa_id JOIN times tf ON tf.id=p.time_fora_id LEFT JOIN competicoes c ON c.id=p.competicao_id ORDER BY p.data DESC LIMIT 8`);
+  const rows = query(`SELECT p.id, p.ano, p.desempate, p.validada, p.competicao_id, p.data, ${sqlNomeAno('p.time_casa_id','p.ano','tc.nome')} AS casa, p.gols_casa, p.gols_fora, ${sqlNomeAno('p.time_fora_id','p.ano','tf.nome')} AS fora, p.nivel_casa, p.nivel_fora, p.pts_casa, p.pts_fora, COALESCE(c.nome, p.comp_sigla, '—') AS comp FROM partidas p JOIN times tc ON tc.id=p.time_casa_id JOIN times tf ON tf.id=p.time_fora_id LEFT JOIN competicoes c ON c.id=p.competicao_id ORDER BY p.data DESC LIMIT 8`);
   document.getElementById('dash-partidas').innerHTML = renderPartidasTable(rows);
 }
 
@@ -1618,239 +1610,294 @@ function carregarH2H() {
 // ─────────────────────────────────────────
 
 // ═══════════════════════════════════════════════════════
-// ALIASES
+// NOMES DOS TIMES (histórico de nomes por período)
+//  • times.nome = nome ATUAL do time
+//  • times_nomes = nomes anteriores/alternativos, com ano_inicio/ano_fim (vazio = desconhecido/aberto)
+//  • a importação reconhece qualquer nome; as listas mostram o nome vigente em cada temporada
 // ═══════════════════════════════════════════════════════
+const nmEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nmCobre = (r, ano) => ano == null || ((r.ano_inicio == null || r.ano_inicio <= ano) && (r.ano_fim == null || r.ano_fim >= ano));
+const nmTemPeriodo = r => r.ano_inicio != null || r.ano_fim != null;
+const nmPeriodoTxt = r => {
+  if (r.ano_inicio == null && r.ano_fim == null) return '<span style="color:var(--muted)">sem período (só reconhecimento)</span>';
+  return `${r.ano_inicio ?? '?'} – ${r.ano_fim ?? 'atual'}`;
+};
 
-function exportarAliases() {
-  const aliases = query('SELECT a.alias, t.nome AS time_nome FROM times_alias a JOIN times t ON t.id=a.time_id ORDER BY a.alias');
-  if (!aliases.length) return toast('Nenhum alias para exportar.', true);
-  const tsv = 'alias\ttime_principal\n' + aliases.map(a => `${a.alias}\t${a.time_nome}`).join('\n');
-  const blob = new Blob([tsv], {type: 'text/tab-separated-values;charset=utf-8'});
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url; a.download = 'aliases.tsv';
-  a.click(); URL.revokeObjectURL(url);
-  toast(`✅ ${aliases.length} aliases exportados.`);
+// Descobre o time a partir de um nome, considerando o ano (melhor candidato: cobre o ano e tem período definido)
+function resolverTimePorNome(nome, ano) {
+  nome = (nome || '').trim();
+  if (!nome) return null;
+  const c = [];
+  query('SELECT id FROM times WHERE nome=?', [nome]).forEach(r => c.push({ time_id: r.id, ano_inicio: null, ano_fim: null, atual: true }));
+  query('SELECT time_id,ano_inicio,ano_fim FROM times_nomes WHERE nome=?', [nome]).forEach(r => c.push({ ...r }));
+  if (!c.length) return null;
+  const score = x => (nmCobre(x, ano) ? 4 : 0) + (nmTemPeriodo(x) ? 1 : 0) + (x.atual ? 0.5 : 0);
+  c.sort((a, b) => score(b) - score(a) || a.time_id - b.time_id);
+  return c[0].time_id;
 }
+// Nome vigente do time em uma temporada
+function nomeNoAno(timeId, ano) {
+  const atual = query('SELECT nome FROM times WHERE id=?', [timeId])[0]?.nome || ('#' + timeId);
+  if (ano == null) return atual;
+  const r = query(`SELECT nome FROM times_nomes WHERE time_id=? AND (ano_inicio IS NOT NULL OR ano_fim IS NOT NULL)
+    AND (ano_inicio IS NULL OR ano_inicio<=?) AND (ano_fim IS NULL OR ano_fim>=?) ORDER BY COALESCE(ano_inicio,-1) DESC LIMIT 1`, [timeId, ano, ano])[0];
+  return r ? r.nome : atual;
+}
+// Mesmo cálculo, como fragmento SQL (tcol = coluna do time, acol = coluna do ano, fb = nome atual)
+const sqlNomeAno = (tcol, acol, fb) => `COALESCE((SELECT n.nome FROM times_nomes n WHERE n.time_id=${tcol}
+  AND (n.ano_inicio IS NOT NULL OR n.ano_fim IS NOT NULL) AND (n.ano_inicio IS NULL OR n.ano_inicio<=${acol})
+  AND (n.ano_fim IS NULL OR n.ano_fim>=${acol}) ORDER BY COALESCE(n.ano_inicio,-1) DESC LIMIT 1), ${fb})`;
 
-function importarAliasesArquivo(input) {
-  const file = input.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = e => {
-    const texto = e.target.result.replace(/^\uFEFF/, '');
-    const linhas = texto.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('alias\t'));
-    let ok = 0, erros = [];
-    linhas.forEach((linha, i) => {
-      const [alias, timeNome] = linha.split('\t').map(s => s?.trim());
-      if (!alias || !timeNome) { erros.push(`Linha ${i+2}: incompleta`); return; }
-      const time = query('SELECT id FROM times WHERE nome=?', [timeNome])[0];
-      if (!time) { erros.push(`Linha ${i+2}: time "${timeNome}" não encontrado`); return; }
-      try {
-        exec('INSERT OR IGNORE INTO times_alias (alias, time_id) VALUES (?,?)', [alias, time.id]);
-        ok++;
-      } catch(e) { erros.push(`Linha ${i+2}: ${e.message}`); }
-    });
-    saveDB();
-    carregarAliases();
-    input.value = '';
-    const msg = `✅ ${ok} aliases importados.` + (erros.length ? ` ⚠️ ${erros.length} erros.` : '');
-    toast(msg);
-    if (erros.length) {
-      const lista = erros.map((e,i) => `<tr><td style="color:var(--muted);font-size:12px;padding-right:12px">#${i+1}</td><td style="font-size:13px">${e}</td></tr>`).join('');
-      const modal = document.createElement('div');
-      modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:9999;display:flex;align-items:center;justify-content:center';
-      modal.innerHTML = `<div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px;max-width:560px;width:90%;max-height:80vh;overflow-y:auto">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
-          <strong>⚠️ Erros na importação (${erros.length})</strong>
-          <button class="btn" onclick="this.closest('[style*=fixed]').remove()">✕ Fechar</button>
-        </div>
-        <table style="width:100%"><tbody>${lista}</tbody></table>
-      </div>`;
-      document.body.appendChild(modal);
-      modal.addEventListener('click', e => { if (e.target === modal) modal.remove(); });
+// ── validação / plano de alteração (não grava nada) ──
+function nmPlano(d) {
+  const P = { erro: null, avisos: [], fechar: [], criarAnterior: null, setAtual: false };
+  const nome = (d.nome || '').trim();
+  if (!d.time_id) { P.erro = 'Escolha o time.'; return P; }
+  if (!nome) { P.erro = 'Informe o nome.'; return P; }
+  const okAno = a => a == null || (Number.isInteger(a) && a >= 1850 && a <= 2200);
+  if (!okAno(d.ini) || !okAno(d.fim)) { P.erro = 'Anos devem estar entre 1850 e 2200.'; return P; }
+  if (d.ini != null && d.fim != null && d.fim < d.ini) { P.erro = 'O ano final não pode ser menor que o inicial.'; return P; }
+  const time = query('SELECT * FROM times WHERE id=?', [d.time_id])[0];
+  const outros = query('SELECT * FROM times_nomes WHERE time_id=? AND id<>?', [d.time_id, d.id ?? -1]);
+  if (outros.some(r => r.nome === nome && (r.ano_inicio ?? null) === (d.ini ?? null))) { P.erro = 'Este nome já está cadastrado com o mesmo ano de início.'; return P; }
+
+  // colisão com OUTRO time
+  const aberto = d.fim == null;
+  const msgMesclar = ' Se for o mesmo clube, use "Mesclar times".';
+  const outroAtual = query('SELECT id,nome FROM times WHERE nome=? AND id<>?', [nome, d.time_id])[0];
+  if (outroAtual && (aberto || (d.ini == null && d.fim == null))) { P.erro = `O nome "${nome}" é o nome atual de outro time.` + msgMesclar; return P; }
+  const colide = query('SELECT n.*, t.nome AS tnome FROM times_nomes n JOIN times t ON t.id=n.time_id WHERE n.nome=? AND n.time_id<>?', [nome, d.time_id])
+    .find(r => nmTemPeriodo(r) && (d.ini != null || d.fim != null) && nmSobrepoe({ ano_inicio: d.ini, ano_fim: d.fim }, r));
+  if (colide) { P.erro = `O nome "${nome}" já pertence a "${colide.tnome}" no período ${colide.ano_inicio ?? '?'}–${colide.ano_fim ?? 'atual'}.` + msgMesclar; return P; }
+
+  if (d.ini == null && d.fim == null) return P;          // só reconhecimento: nada mais a checar
+
+  // sobreposição com outros períodos do mesmo time
+  const comPeriodo = outros.filter(nmTemPeriodo);
+  const maxIni = Math.max(-1, ...comPeriodo.map(r => r.ano_inicio ?? -1));
+  for (const r of comPeriodo) {
+    if (!nmSobrepoe({ ano_inicio: d.ini, ano_fim: d.fim }, r)) continue;
+    if (aberto && d.ini != null && r.ano_fim == null && r.ano_inicio != null && r.ano_inicio < d.ini) {
+      P.fechar.push({ id: r.id, nome: r.nome, fim: d.ini - 1 });   // encerra o nome anterior automaticamente
+      continue;
     }
-  };
-  reader.readAsText(file, 'UTF-8');
+    P.erro = `Sobrepõe o período de "${r.nome}" (${r.ano_inicio ?? '?'}–${r.ano_fim ?? 'atual'}). Ajuste os anos.`;
+    return P;
+  }
+  // novo nome ATUAL
+  if (aberto && d.ini != null && d.ini >= maxIni) {
+    P.setAtual = true;
+    if (time.nome !== nome) {
+      const jaTemLinha = outros.some(r => r.nome === time.nome && r.ano_inicio == null) || P.fechar.some(f => f.nome === time.nome);
+      const linhaAberta = outros.some(r => r.nome === time.nome && r.ano_fim == null && r.ano_inicio != null);
+      if (!jaTemLinha && !linhaAberta && !(d.id && time.nome === (query('SELECT nome FROM times_nomes WHERE id=?', [d.id])[0]?.nome)))
+        P.criarAnterior = { nome: time.nome, fim: d.ini - 1 };
+      P.avisos.push(`"${nome}" passa a ser o nome atual do time (antes: "${time.nome}").`);
+    }
+  }
+  P.fechar.forEach(f => P.avisos.push(`"${f.nome}" será encerrado em ${f.fim}.`));
+  if (P.criarAnterior) P.avisos.push(`"${P.criarAnterior.nome}" será guardado como nome anterior (até ${P.criarAnterior.fim}, início desconhecido).`);
+  return P;
+}
+function nmSobrepoe(a, b) {
+  const ai = a.ano_inicio ?? -Infinity, af = a.ano_fim ?? Infinity, bi = b.ano_inicio ?? -Infinity, bf = b.ano_fim ?? Infinity;
+  return ai <= bf && bi <= af;
+}
+function nmAplicar(d, P) {
+  P.fechar.forEach(f => exec('UPDATE times_nomes SET ano_fim=? WHERE id=?', [f.fim, f.id]));
+  if (P.criarAnterior) exec('INSERT INTO times_nomes (time_id,nome,ano_inicio,ano_fim) VALUES (?,?,NULL,?)', [d.time_id, P.criarAnterior.nome, P.criarAnterior.fim]);
+  if (d.id) exec('UPDATE times_nomes SET nome=?,ano_inicio=?,ano_fim=?,fontes=?,observacoes=? WHERE id=?', [d.nome.trim(), d.ini, d.fim, d.fontes, d.obs, d.id]);
+  else exec('INSERT INTO times_nomes (time_id,nome,ano_inicio,ano_fim,fontes,observacoes) VALUES (?,?,?,?,?,?)', [d.time_id, d.nome.trim(), d.ini, d.fim, d.fontes, d.obs]);
+  if (P.setAtual) exec('UPDATE times SET nome=? WHERE id=?', [d.nome.trim(), d.time_id]);
 }
 
-function carregarAliases() {
-  const busca = (document.getElementById('al-busca')?.value || '').toLowerCase();
-  const rows = query(`
-    SELECT a.id, a.alias, a.time_id, COALESCE(t.nome, '⚠️ Time não encontrado (id '||a.time_id||')') AS time_nome
-    FROM times_alias a LEFT JOIN times t ON t.id=a.time_id
-    ORDER BY a.alias
-  `);
-  const filtrados = busca ? rows.filter(r =>
-    r.alias.toLowerCase().includes(busca) || r.time_nome.toLowerCase().includes(busca)
-  ) : rows;
+// ── formulário ──
+const $nm = id => document.getElementById('nm-' + id);
+function nmLer() {
+  const num = id => { const v = $nm(id).value.trim(); return v === '' ? null : parseInt(v); };
+  let time_id = $nm('timeid').value ? parseInt($nm('timeid').value) : null;
+  if (!time_id) time_id = resolverTimePorNome($nm('time').value, null);
+  return { id: $nm('id').value ? parseInt($nm('id').value) : null, time_id, nome: $nm('nome').value, ini: num('ini'), fim: num('fim'),
+    fontes: $nm('fontes').value.trim() || null, obs: $nm('obs').value.trim() || null };
+}
+function abrirFormNome(id, timeId) {
+  if (!sbCanWrite()) return toast('Somente leitura: entre como editor na aba Conexão.', true);
+  preencherSelectTimes();
+  const r = id ? query('SELECT * FROM times_nomes WHERE id=?', [id])[0] : null;
+  const tid = r ? r.time_id : (timeId || null);
+  const t = tid ? query('SELECT nome FROM times WHERE id=?', [tid])[0] : null;
+  $nm('id').value = r ? r.id : '';
+  $nm('timeid').value = tid || '';
+  $nm('time').value = t ? t.nome : '';
+  $nm('time').disabled = !!tid;
+  $nm('nome').value = r?.nome ?? '';
+  $nm('ini').value = r?.ano_inicio ?? '';
+  $nm('fim').value = r?.ano_fim ?? '';
+  $nm('fontes').value = r?.fontes ?? '';
+  $nm('obs').value = r?.observacoes ?? '';
+  document.getElementById('nm-titulo').textContent = r ? 'Editar nome' : 'Novo nome do time';
+  document.getElementById('modal-nome').classList.add('open');
+  nmAlterou();
+}
+function fecharFormNome() { document.getElementById('modal-nome').classList.remove('open'); }
+function nmAlterou() {
+  const d = nmLer(), el = $nm('aviso');
+  if (!d.nome.trim() && !d.time_id) { el.innerHTML = ''; return; }
+  const P = nmPlano(d);
+  el.innerHTML = P.erro ? `<div class="conf-box" style="border-color:rgba(224,82,82,.5);background:rgba(224,82,82,.07)">⚠️ ${nmEsc(P.erro)}</div>`
+    : (P.avisos.length ? `<div class="conf-box">${P.avisos.map(a => '• ' + nmEsc(a)).join('<br>')}</div>` : '');
+}
+function nmSalvar() {
+  if (!sbCanWrite()) return toast('Somente leitura: entre como editor na aba Conexão.', true);
+  const d = nmLer(), P = nmPlano(d);
+  if (P.erro) { nmAlterou(); return toast(P.erro, true); }
+  try { nmAplicar(d, P); } catch (e) { return; }
+  saveDB(); fecharFormNome(); refreshAll(); carregarAliases();
+  toast(d.id ? 'Nome atualizado.' : 'Nome registrado.');
+}
+function excluirNome(id) {
+  if (!sbCanWrite()) return toast('Somente leitura.', true);
+  const r = query('SELECT n.*, t.nome AS atual FROM times_nomes n JOIN times t ON t.id=n.time_id WHERE n.id=?', [id])[0];
+  if (!r) return;
+  const eh = r.nome === r.atual && r.ano_fim == null;
+  if (!confirm(`Excluir o nome "${r.nome}" (${r.ano_inicio ?? '?'}–${r.ano_fim ?? 'atual'}) de "${r.atual}"?\n\nAs partidas NÃO são alteradas.${eh ? '\nEste é o nome atual: o nome do time permanece, só some o registro do período.' : '\nA importação deixará de reconhecer este nome para esse time.'}`)) return;
+  exec('DELETE FROM times_nomes WHERE id=?', [id]);
+  saveDB(); refreshAll(); carregarAliases(); toast('Nome removido.');
+}
 
-  if (!filtrados.length) {
-    document.getElementById('aliases-table').innerHTML =
-      `<div class="empty-state"><div class="icon">🔀</div><p>Nenhum alias cadastrado.</p></div>`;
+// ── lista ──
+function preencherSelectTimes() {
+  const dl = document.getElementById('dl-nm-times');
+  if (dl) dl.innerHTML = query('SELECT nome FROM times ORDER BY nome').map(t => `<option value="${nmEsc(t.nome)}">`).join('');
+  const dm = document.getElementById('dl-mesclar');
+  if (dm) dm.innerHTML = query('SELECT nome FROM times ORDER BY nome').map(t => `<option value="${nmEsc(t.nome)}">`).join('');
+}
+function carregarAliases() {
+  const el = document.getElementById('aliases-table');
+  if (!el) return;
+  const busca = (document.getElementById('al-busca')?.value || '').trim().toLowerCase();
+  const todos = document.getElementById('al-todos')?.checked;
+  const pode = sbCanWrite();
+  const times = query('SELECT id,nome,pais,estado FROM times ORDER BY nome');
+  const porTime = {};
+  query('SELECT * FROM times_nomes ORDER BY time_id, COALESCE(ano_inicio,-1), COALESCE(ano_fim,9999), nome').forEach(r => (porTime[r.time_id] ||= []).push(r));
+  let lista = times.filter(t => {
+    const ns = porTime[t.id] || [];
+    if (busca) return t.nome.toLowerCase().includes(busca) || ns.some(n => n.nome.toLowerCase().includes(busca));
+    return todos || ns.length > 0;
+  });
+  const total = lista.length;
+  lista = lista.slice(0, 100);
+  if (!lista.length) {
+    el.innerHTML = `<div class="empty-state"><div class="icon">🔀</div><p>${busca || todos ? 'Nenhum time encontrado.' : 'Nenhum time com nomes anteriores cadastrados. Use “➕ Novo nome” ou marque “mostrar todos os times”.'}</p></div>`;
     return;
   }
-  document.getElementById('aliases-table').innerHTML = `
-    <table><thead><tr>
-      <th>Nome Alternativo (Alias)</th><th>→</th><th>Time Principal</th><th></th>
-    </tr></thead><tbody>
-    ${filtrados.map(a => `<tr>
-      <td style="font-weight:600">${a.alias}</td>
-      <td style="color:var(--muted);text-align:center">→</td>
-      <td>${a.time_nome}</td>
-      <td style="text-align:right">
-        <button class="btn btn-sm btn-danger" onclick="excluirAlias(${a.id})">🗑</button>
-      </td>
-    </tr>`).join('')}
-    </tbody></table>`;
+  el.innerHTML = lista.map(t => {
+    const ns = porTime[t.id] || [];
+    const linhas = ns.map(n => {
+      const atual = n.nome === t.nome && n.ano_fim == null;
+      return `<tr><td style="font-weight:600">${nmEsc(n.nome)}${atual ? ' <span class="tag-val">atual</span>' : ''}</td>
+        <td>${nmPeriodoTxt(n)}</td>
+        <td style="color:var(--muted);font-size:12px">${nmEsc((n.fontes || '').split('\n')[0] || '')}${n.observacoes ? ' · ' + nmEsc(n.observacoes) : ''}</td>
+        <td style="white-space:nowrap;text-align:right">${pode ? `<button class="icon-btn" title="Editar" onclick="abrirFormNome(${n.id})">✏️</button><button class="icon-btn" title="Excluir" onclick="excluirNome(${n.id})">🗑</button>` : ''}</td></tr>`;
+    }).join('');
+    const implicito = !ns.some(n => n.nome === t.nome && n.ano_fim == null)
+      ? `<tr><td style="font-weight:600">${nmEsc(t.nome)} <span class="tag-val">atual</span></td><td style="color:var(--muted)">período não registrado</td><td></td><td></td></tr>` : '';
+    return `<div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px 20px;margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+        <div><span style="font-family:'Barlow Condensed',sans-serif;font-size:20px;font-weight:700">${nmEsc(t.nome)}</span>
+          <span style="color:var(--muted);font-size:12px;margin-left:8px">${nmEsc(t.pais || '')}${t.estado ? ' · ' + nmEsc(t.estado) : ''}</span></div>
+        ${pode ? `<div><button class="btn btn-ghost" onclick="abrirFormNome(null, ${t.id})">➕ Nome</button>
+          <button class="btn btn-ghost" onclick="abrirMesclar(${t.id})" title="É o mesmo clube que outro time cadastrado separadamente">🔀 Mesclar times…</button></div>` : ''}
+      </div>
+      <table><thead><tr><th>Nome</th><th>Período</th><th>Fonte / observação</th><th></th></tr></thead><tbody>${implicito}${linhas}</tbody></table></div>`;
+  }).join('') + (total > 100 ? `<p class="hint">Mostrando 100 de ${total}. Refine a busca.</p>` : '');
 }
 
-function preencherSelectTimes() {
-  const sel = document.getElementById('al-time-id');
-  if (!sel) return;
-  const times = query('SELECT id, nome, pais FROM times ORDER BY nome');
-  sel.innerHTML = times.map(t => `<option value="${t.id}">${t.nome}${t.pais && t.pais !== 'Brasil' ? ' ('+t.pais+')' : ''}</option>`).join('');
+// ── mesclar (explícito; antes era um efeito colateral de criar alias) ──
+function abrirMesclar(timeId) {
+  if (!sbCanWrite()) return toast('Somente leitura.', true);
+  const t = query('SELECT * FROM times WHERE id=?', [timeId])[0];
+  preencherSelectTimes();
+  document.getElementById('mg-origem-id').value = timeId;
+  document.getElementById('mg-origem').textContent = t.nome;
+  document.getElementById('mg-destino').value = '';
+  const n = query('SELECT COUNT(*) n FROM partidas WHERE time_casa_id=? OR time_fora_id=?', [timeId, timeId])[0].n;
+  document.getElementById('mg-info').textContent = `${n} partida(s) do time "${t.nome}" serão movidas para o time de destino.`;
+  document.getElementById('modal-mesclar').classList.add('open');
 }
-
-function salvarAlias() {
-  const alias = document.getElementById('al-alias').value.trim();
-  const timeId = parseInt(document.getElementById('al-time-id').value);
-  if (!alias) return toast('Informe o nome alternativo.', true);
-  if (!timeId) return toast('Selecione o time principal.', true);
-
-  // Verificar se o alias é o próprio time principal
-  const timePrincipal = query('SELECT nome FROM times WHERE id=?', [timeId])[0];
-  if (timePrincipal && timePrincipal.nome === alias)
-    return toast('O alias não pode ser igual ao nome do time principal.', true);
-
-  // Verificar se já existe alias duplicado apontando para o mesmo time
-  const aliasExistente = query('SELECT time_id FROM times_alias WHERE alias=?', [alias])[0];
-  if (aliasExistente) {
-    if (aliasExistente.time_id === timeId)
-      return toast('Este alias já está cadastrado para este time.', true);
-    return toast('Este alias já aponta para outro time. Exclua-o antes de redirecionar.', true);
-  }
-
-  // Se o alias é nome de um time já existente no banco,
-  // inserir o alias E já reconsolidar as partidas desse time
-  const timeComEsseNome = query('SELECT id FROM times WHERE nome=?', [alias])[0];
-
-  try {
-    exec('INSERT INTO times_alias (alias, time_id) VALUES (?,?)', [alias, timeId]);
-    saveDB();
-  } catch(e) {
-    return toast('Erro ao salvar alias: ' + e.message, true);
-  }
-
-  if (timeComEsseNome && timeComEsseNome.id !== timeId) {
-    // Reconsolidar imediatamente as partidas do time antigo
-    const oldId = timeComEsseNome.id;
-    const cfg = getCfg();
-
-    exec('UPDATE partidas SET time_casa_id=? WHERE time_casa_id=?', [timeId, oldId]);
-    exec('UPDATE partidas SET time_fora_id=? WHERE time_fora_id=?', [timeId, oldId]);
-
-    const niveis = query('SELECT ano, nivel FROM times_nivel WHERE time_id=?', [oldId]);
-    niveis.forEach(({ ano, nivel }) => {
-      const atual = query('SELECT nivel FROM times_nivel WHERE time_id=? AND ano=?', [timeId, ano])[0];
-      if (!atual) exec('INSERT OR IGNORE INTO times_nivel (time_id,ano,nivel) VALUES (?,?,?)', [timeId, ano, nivel]);
-      else if (nivel < atual.nivel) exec('UPDATE times_nivel SET nivel=? WHERE time_id=? AND ano=?', [nivel, timeId, ano]);
-      exec('DELETE FROM times_nivel WHERE time_id=? AND ano=?', [oldId, ano]);
-    });
-
-    // Recalcular pontos das partidas afetadas
-    const afetadas = DB.exec(
-      'SELECT id,gols_casa,gols_fora,nivel_casa,nivel_fora,time_casa_id,time_fora_id,competicao_id FROM partidas WHERE time_casa_id=? OR time_fora_id=?',
-      [[timeId, timeId]]
-    );
-    if (afetadas.length) {
-      const cols = afetadas[0].columns;
-      afetadas[0].values.forEach(row => {
-        const p = Object.fromEntries(cols.map((c,i) => [c, row[i]]));
-        const nc = resolveNivel(p.time_casa_id, p.ano, p.nivel_casa);
-        const nf = resolveNivel(p.time_fora_id, p.ano, p.nivel_fora);
-        let mc = 1.0;
-        if (p.competicao_id) { const c = query('SELECT multiplicador FROM competicoes WHERE id=?', [p.competicao_id])[0]; if (c) mc = c.multiplicador; }
-        const r = calcPontuacaoV2(p.gols_casa, p.gols_fora, nc, nf, 'casa', mc, cfg);
-        exec('UPDATE partidas SET nivel_casa=?,nivel_fora=?,pts_casa=?,pts_fora=? WHERE id=?', [nc, nf, r.ptsCasa, r.ptsFora, p.id]);
-      });
-    }
-
-    exec('DELETE FROM times_nivel WHERE time_id=?', [oldId]);
-    exec('DELETE FROM times WHERE id=?', [oldId]);
-
-    saveDB();
-    toast(`✅ Alias criado e partidas de "${alias}" reconsolidadas para "${timePrincipal?.nome}".`);
-    refreshAll();
-  } else {
-    toast(`✅ Alias "${alias}" salvo.`);
-  }
-
-  document.getElementById('al-alias').value = '';
-  toggleForm('form-alias');
-  carregarAliases();
+function confirmarMesclar() {
+  const oldId = parseInt(document.getElementById('mg-origem-id').value);
+  const destNome = document.getElementById('mg-destino').value.trim();
+  const newId = query('SELECT id FROM times WHERE nome=?', [destNome])[0]?.id;
+  if (!newId) return toast('Escolha o time de destino pela lista (nome atual).', true);
+  if (newId === oldId) return toast('Origem e destino são o mesmo time.', true);
+  const o = query('SELECT nome FROM times WHERE id=?', [oldId])[0].nome;
+  if (!confirm(`Mesclar "${o}" em "${destNome}"?\n\n• as partidas e os níveis passam para "${destNome}"\n• "${o}" vira nome anterior de "${destNome}"\n• o time "${o}" deixa de existir como time separado\n\nNão há como desfazer.`)) return;
+  try { mesclarTimes(oldId, newId); } catch (e) { console.error(e); return toast('Erro ao mesclar: ' + e.message, true); }
+  saveDB(); document.getElementById('modal-mesclar').classList.remove('open');
+  refreshAll(); carregarAliases(); toast(`"${o}" mesclado em "${destNome}".`);
 }
-
-function excluirAlias(id) {
-  if (!confirm('Excluir este alias?')) return;
-  exec('DELETE FROM times_alias WHERE id=?', [id]);
-  saveDB();
-  carregarAliases();
-  toast('Alias removido.');
-}
-
-function reconsolidarAliases() {
-  const aliases = query('SELECT alias, time_id FROM times_alias');
-  if (!aliases.length) return toast('Nenhum alias cadastrado.', true);
-
-  if (!confirm(`Isso vai remapear partidas históricas de ${aliases.length} alias(es) e recalcular pontos. Continuar?`)) return;
-
-  let remap = 0;
-  const cfg = getCfg();
-  aliases.forEach(({ alias, time_id }) => {
-    // Encontrar time com esse nome OU com esse alias como nome
-    const aliasTime = query('SELECT id FROM times WHERE nome=?', [alias])[0];
-    if (!aliasTime) return; // nenhum time com esse nome — alias só vale para importações futuras
-    const oldId = aliasTime.id;
-    if (oldId === time_id) return; // já é o mesmo time
-
-    // Remapear partidas: time_casa_id
-    exec('UPDATE partidas SET time_casa_id=? WHERE time_casa_id=?', [time_id, oldId]);
-    // Remapear partidas: time_fora_id
-    exec('UPDATE partidas SET time_fora_id=? WHERE time_fora_id=?', [time_id, oldId]);
-    // Consolidar times_nivel (manter o menor nível por ano)
-    const niveis = query('SELECT ano, nivel FROM times_nivel WHERE time_id=?', [oldId]);
-    niveis.forEach(({ ano, nivel }) => {
-      const atual = query('SELECT nivel FROM times_nivel WHERE time_id=? AND ano=?', [time_id, ano])[0];
-      if (!atual) exec('INSERT OR IGNORE INTO times_nivel (time_id,ano,nivel) VALUES (?,?,?)', [time_id, ano, nivel]);
-      else if (nivel < atual.nivel) exec('UPDATE times_nivel SET nivel=? WHERE time_id=? AND ano=?', [nivel, time_id, ano]);
-      exec('DELETE FROM times_nivel WHERE time_id=? AND ano=?', [oldId, ano]);
-    });
-    // Apagar times_nivel e o time antigo (agora órfão — sem partidas)
-    exec('DELETE FROM times_nivel WHERE time_id=?', [oldId]);
-    exec('DELETE FROM times WHERE id=?', [oldId]);
-    remap++;
+function mesclarTimes(oldId, newId) {
+  const old = query('SELECT * FROM times WHERE id=?', [oldId])[0], nv = query('SELECT * FROM times WHERE id=?', [newId])[0];
+  exec('UPDATE partidas SET time_casa_id=? WHERE time_casa_id=?', [newId, oldId]);
+  exec('UPDATE partidas SET time_fora_id=? WHERE time_fora_id=?', [newId, oldId]);
+  query('SELECT ano, nivel, divisao FROM times_nivel WHERE time_id=?', [oldId]).forEach(({ ano, nivel, divisao }) => {
+    const atual = query('SELECT nivel FROM times_nivel WHERE time_id=? AND ano=?', [newId, ano])[0];
+    if (!atual) exec('INSERT OR IGNORE INTO times_nivel (time_id,ano,nivel,divisao) VALUES (?,?,?,?)', [newId, ano, nivel, divisao]);
+    else if (nivel < atual.nivel) exec('UPDATE times_nivel SET nivel=? WHERE time_id=? AND ano=?', [nivel, newId, ano]);
   });
+  exec('DELETE FROM times_nivel WHERE time_id=?', [oldId]);
+  exec('UPDATE times_nomes SET time_id=? WHERE time_id=?', [newId, oldId]);
+  if (old.nome !== nv.nome && !query('SELECT 1 FROM times_nomes WHERE time_id=? AND nome=? AND ano_inicio IS NULL', [newId, old.nome]).length)
+    exec('INSERT INTO times_nomes (time_id,nome) VALUES (?,?)', [newId, old.nome]);
+  exec('DELETE FROM times_nomes WHERE time_id=? AND id NOT IN (SELECT MIN(id) FROM times_nomes WHERE time_id=? GROUP BY nome, COALESCE(ano_inicio,-1))', [newId, newId]);
+  exec('DELETE FROM times WHERE id=?', [oldId]);
+  // recalcula níveis/pontos das partidas do time de destino
+  const cfgOk = typeof calcPontuacao === 'function';
+  if (cfgOk) query('SELECT id,ano,gols_casa,gols_fora,time_casa_id,time_fora_id,competicao_id,mando FROM partidas WHERE time_casa_id=? OR time_fora_id=?', [newId, newId]).forEach(p => {
+    const nc = resolveNivel(p.time_casa_id, p.ano), nf = resolveNivel(p.time_fora_id, p.ano);
+    const mc = p.competicao_id ? (query('SELECT multiplicador FROM competicoes WHERE id=?', [p.competicao_id])[0]?.multiplicador ?? 1) : 1;
+    const r = calcPontuacao(p.gols_casa, p.gols_fora, nc, nf, p.mando || 'normal', mc);
+    exec('UPDATE partidas SET nivel_casa=?,nivel_fora=?,pts_casa=?,pts_fora=? WHERE id=?', [nc, nf, r.ptsCasa, r.ptsFora, p.id]);
+  });
+}
 
-  // Recalcular pontos de todas as partidas afetadas
-  const partidas = DB.exec('SELECT p.id, p.gols_casa, p.gols_fora, p.nivel_casa, p.nivel_fora, p.time_casa_id, p.time_fora_id, p.competicao_id FROM partidas p');
-  if (partidas.length) {
-    const cols = partidas[0].columns;
-    partidas[0].values.forEach(row => {
-      const p = Object.fromEntries(cols.map((c,i)=>[c,row[i]]));
-      const nc = resolveNivel(p.time_casa_id, null, p.nivel_casa);
-      const nf = resolveNivel(p.time_fora_id, null, p.nivel_fora);
-      let mc = 1.0;
-      if (p.competicao_id) { const c=query('SELECT multiplicador FROM competicoes WHERE id=?',[p.competicao_id])[0]; if(c) mc=c.multiplicador; }
-      const r = calcPontuacaoV2(p.gols_casa, p.gols_fora, nc, nf, 'casa', mc, cfg);
-      exec('UPDATE partidas SET nivel_casa=?,nivel_fora=?,pts_casa=?,pts_fora=? WHERE id=?',
-        [nc, nf, r.ptsCasa, r.ptsFora, p.id]);
+// ── exportar / importar (TSV) ──
+function exportarAliases() {
+  const rows = query('SELECT t.nome AS time_nome, n.nome, n.ano_inicio, n.ano_fim FROM times_nomes n JOIN times t ON t.id=n.time_id ORDER BY t.nome, COALESCE(n.ano_inicio,-1)');
+  if (!rows.length) return toast('Nenhum nome para exportar.', true);
+  const tsv = 'time_principal\tnome\tano_inicio\tano_fim\n' + rows.map(r => [r.time_nome, r.nome, r.ano_inicio ?? '', r.ano_fim ?? ''].join('\t')).join('\n');
+  const url = URL.createObjectURL(new Blob([tsv], { type: 'text/tab-separated-values;charset=utf-8' }));
+  const a = document.createElement('a'); a.href = url; a.download = 'nomes_times.tsv'; a.click(); URL.revokeObjectURL(url);
+  toast(`${rows.length} nomes exportados.`);
+}
+function importarAliasesArquivo(input) {
+  const file = input.files[0]; if (!file) return;
+  if (!sbCanWrite()) { input.value = ''; return toast('Somente leitura.', true); }
+  const reader = new FileReader();
+  reader.onload = e => {
+    const linhas = e.target.result.split('\n').map(l => l.replace(/\r$/, '')).filter(l => l.trim());
+    const antigo = /^alias\t/i.test(linhas[0] || '');              // formato antigo: alias \t time_principal
+    const dados = linhas.filter(l => !/^(alias|time_principal)\t/i.test(l));
+    let ok = 0; const erros = [];
+    dados.forEach((l, i) => {
+      const c = l.split('\t').map(s => s.trim());
+      const [timeNome, nome, ini, fim] = antigo ? [c[1], c[0], '', ''] : c;
+      if (!timeNome || !nome) return erros.push(`Linha ${i + 1}: incompleta`);
+      const tid = query('SELECT id FROM times WHERE nome=?', [timeNome])[0]?.id ?? resolverTimePorNome(timeNome, null);
+      if (!tid) return erros.push(`Linha ${i + 1}: time "${timeNome}" não encontrado`);
+      const d = { id: null, time_id: tid, nome, ini: ini ? parseInt(ini) : null, fim: fim ? parseInt(fim) : null, fontes: null, obs: null };
+      const P = nmPlano(d);
+      if (P.erro) return erros.push(`Linha ${i + 1} (${nome}): ${P.erro}`);
+      nmAplicar(d, P); ok++;
     });
-  }
-
-  saveDB();
-  toast(`✅ ${remap} alias(es) reconsolidados. Partidas recalculadas.`);
-  refreshAll();
+    input.value = '';
+    saveDB(); refreshAll(); carregarAliases();
+    toast(`${ok} nomes importados.` + (erros.length ? ` ${erros.length} com erro (veja o console).` : ''), erros.length > 0 && !ok);
+    if (erros.length) console.warn('Erros na importação de nomes:\n' + erros.join('\n'));
+  };
+  reader.readAsText(file, 'UTF-8');
 }
 
 function carregarTimes() {
@@ -1913,6 +1960,13 @@ function salvarEditarTime() {
   const curto = document.getElementById('et-curto').value.trim()||null;
   const pais = document.getElementById('et-pais').value;
   const estado = document.getElementById('et-estado').value.trim()||null;
+  const atualNome = query("SELECT nome FROM times WHERE id=?", [id])[0]?.nome;
+  if (nome !== atualNome) {
+    const outro = query("SELECT id FROM times WHERE nome=? AND id<>?", [nome, id])[0];
+    if (outro) return toast('Já existe outro time com esse nome. Para unir os dois, use Nomes → Mesclar times.', true);
+    if (!confirm(`Corrigir o nome de "${atualNome}" para "${nome}"?\n\nIsto SUBSTITUI o nome atual (correção de grafia). Se o clube mudou de nome em determinado ano, cancele e registre na aba Nomes — assim o nome antigo é preservado com o período.`)) return;
+    exec("UPDATE times_nomes SET nome=? WHERE time_id=? AND nome=? AND ano_fim IS NULL", [nome, id, atualNome]);
+  }
   exec("UPDATE times SET nome=?, nome_curto=?, pais=?, estado=? WHERE id=?", [nome, curto, pais, estado, id]);
   saveDB(); fecharModalTime(); refreshAll(); toast('Time atualizado!');
 }
@@ -1988,8 +2042,9 @@ function salvarTime() {
   const nivel=parseInt(document.getElementById('t-nivel').value);
   const divisao=document.getElementById('t-divisao').value.trim()||null;
   try {
-    exec("INSERT OR IGNORE INTO times (nome,nome_curto,pais,estado) VALUES (?,?,?,?)",[nome,curto,pais,estado]);
-    const row=query("SELECT id FROM times WHERE nome=?",[nome])[0];
+    let existenteId=resolverTimePorNome(nome,ano);
+    if(!existenteId) exec("INSERT INTO times (nome,nome_curto,pais,estado) VALUES (?,?,?,?)",[nome,curto,pais,estado]);
+    const row={id: existenteId || query("SELECT id FROM times WHERE nome=?",[nome])[0].id};
     exec("INSERT INTO times_nivel (time_id,ano,nivel,divisao) VALUES (?,?,?,?) ON CONFLICT(time_id,ano) DO UPDATE SET nivel=excluded.nivel,divisao=excluded.divisao",[row.id,ano,nivel,divisao]);
     saveDB(); toast(`Time "${nome}" salvo!`); toggleForm('form-time'); refreshAll();
   } catch(e){}
@@ -2413,7 +2468,11 @@ function getOrCreateTime(nomeOriginal, nivel, ano, uf) {
   const estadoFinal = estadoDoNome || estadoDoComp;
 
   // Verifica alias primeiro (pelo nome limpo)
-  const aliasRow = query("SELECT time_id FROM times_alias WHERE alias=?",[nomeLimpo])[0];
+  const aliasRow = (() => {                      // nome histórico/alternativo → time (considerando o ano)
+    const id = resolverTimePorNome(nomeLimpo, ano);
+    if (!id) return null;
+    return query("SELECT nome FROM times WHERE id=?",[id])[0]?.nome === nomeLimpo ? null : { time_id: id };
+  })();
   if (aliasRow) {
     const tid = aliasRow.time_id;
     if (!query("SELECT id FROM times_nivel WHERE time_id=? AND ano=?",[tid,ano])[0])
@@ -2755,7 +2814,7 @@ function zerarBanco() {
   exec('PRAGMA foreign_keys = OFF');
   exec('DELETE FROM partidas');
   exec('DELETE FROM times_nivel');
-  // times_alias é preservado intencionalmente ao zerar (para reimportar sem recriar aliases)
+  exec('DELETE FROM times_nomes');
   exec('DELETE FROM times');
   exec('PRAGMA foreign_keys = ON');
   saveDB();
@@ -3081,7 +3140,45 @@ function limparPendentes() {
     </div>
   </div>
 
-  <!-- ═══ Supabase: modais ═══ -->
+    <datalist id="dl-nm-times"></datalist>
+  <datalist id="dl-mesclar"></datalist>
+  <div class="overlay" id="modal-nome">
+    <div class="dialog" style="width:560px">
+      <h3 id="nm-titulo">Novo nome do time</h3>
+      <p class="sub">Informe o nome e o período em que foi usado. Deixe o fim em branco se for o nome atual.</p>
+      <input type="hidden" id="nm-id"><input type="hidden" id="nm-timeid">
+      <div class="form-grid" style="grid-template-columns:1fr 1fr">
+        <div class="form-group wide"><label>Time</label><input type="text" id="nm-time" list="dl-nm-times" autocomplete="off" oninput="nmAlterou()"></div>
+        <div class="form-group wide"><label>Nome</label><input type="text" id="nm-nome" oninput="nmAlterou()" placeholder="como o time se chamava"></div>
+        <div class="form-group"><label>Ano de início (opcional)</label><input type="number" id="nm-ini" min="1850" max="2200" oninput="nmAlterou()"></div>
+        <div class="form-group"><label>Ano de fim (vazio = atual)</label><input type="number" id="nm-fim" min="1850" max="2200" oninput="nmAlterou()"></div>
+        <div class="form-group wide"><label>Fontes (uma por linha)</label><textarea id="nm-fontes" rows="2"></textarea></div>
+        <div class="form-group wide"><label>Observações</label><textarea id="nm-obs" rows="2"></textarea></div>
+      </div>
+      <div id="nm-aviso"></div>
+      <div style="display:flex;gap:10px;margin-top:18px;justify-content:flex-end">
+        <button class="btn btn-ghost" onclick="fecharFormNome()">Cancelar</button>
+        <button class="btn btn-primary" onclick="nmSalvar()">💾 Salvar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="modal-mesclar">
+    <div class="dialog" style="width:520px">
+      <h3>🔀 Mesclar times</h3>
+      <p class="sub">Use quando o mesmo clube foi cadastrado como dois times. Esta ação não pode ser desfeita.</p>
+      <input type="hidden" id="mg-origem-id">
+      <p style="margin-bottom:12px">Time a ser absorvido: <b id="mg-origem"></b></p>
+      <div class="form-group"><label>Mesclar dentro do time (nome atual)</label><input type="text" id="mg-destino" list="dl-mesclar" autocomplete="off"></div>
+      <p class="hint" id="mg-info" style="margin-top:10px"></p>
+      <div style="display:flex;gap:10px;margin-top:18px;justify-content:flex-end">
+        <button class="btn btn-ghost" onclick="document.getElementById('modal-mesclar').classList.remove('open')">Cancelar</button>
+        <button class="btn btn-primary" onclick="confirmarMesclar()">Mesclar</button>
+      </div>
+    </div>
+  </div>
+
+<!-- ═══ Supabase: modais ═══ -->
   <datalist id="dl-times"></datalist>
 
   <div class="overlay" id="modal-partida">
@@ -3163,7 +3260,7 @@ const SB_TABLES = [
   {t:'config_pontuacao', pk:['chave'],          c:{chave:'T',valor:'n',descricao:'t'}},
   {t:'times',            pk:['id'],             c:{id:'i',nome:'T',nome_curto:'t',pais:'t',estado:'t'}},
   {t:'times_nivel',      pk:['time_id','ano'],  c:{time_id:'i',ano:'i',nivel:'i',divisao:'t'}},
-  {t:'times_alias',      pk:['id'],             c:{id:'i',alias:'T',time_id:'i'}},
+  {t:'times_nomes',      pk:['id'],             c:{id:'i',time_id:'i',nome:'T',ano_inicio:'i',ano_fim:'i',fontes:'t',observacoes:'t'}},
   {t:'partidas',         pk:['id'],             c:{id:'i',competicao_id:'i',ano:'i',time_casa_id:'i',time_fora_id:'i',
     desempate:'T',data:'d',fase:'t',comp_sigla:'t',mando:'m',gols_casa:'i',gols_fora:'i',gols_pen_casa:'i',gols_pen_fora:'i',
     nivel_casa:'i',nivel_fora:'i',pts_casa:'p',pts_fora:'p',fontes:'t',validada:'b',observacoes:'t'}}
@@ -3201,7 +3298,7 @@ function sbSnapshot() {
   SB_TABLES.forEach(t => {
     const m = new Map();
     let rows = query(`SELECT ${sbCols(t).join(',')} FROM ${t.t}`).map(r => sbRow(t, r));
-    if (t.t === 'times_alias' || t.t === 'times_nivel') {          // órfãos locais não vão para a nuvem
+    if (t.t === 'times_nomes' || t.t === 'times_nivel') {          // órfãos locais não vão para a nuvem
       const ids = new Set(query('SELECT id FROM times').map(r => r.id));
       rows = rows.filter(r => ids.has(r.time_id));
     }
@@ -3669,7 +3766,7 @@ function carregarPartidas() {
   const total = query('SELECT COUNT(*) n' + from + w, params)[0]?.n || 0;
   const maxPage = Math.max(0, Math.ceil(total / PG.size) - 1);
   if (PG.page > maxPage) PG.page = maxPage;
-  const rows = query(`SELECT p.id,p.data,p.ano,p.competicao_id,p.desempate,p.validada,tc.nome AS casa,p.gols_casa,p.gols_fora,p.gols_pen_casa,p.gols_pen_fora,tf.nome AS fora,p.nivel_casa,p.nivel_fora,p.pts_casa,p.pts_fora,COALESCE(c.nome, p.comp_sigla, '—') AS comp` +
+  const rows = query(`SELECT p.id,p.data,p.ano,p.competicao_id,p.desempate,p.validada,${sqlNomeAno('p.time_casa_id','p.ano','tc.nome')} AS casa,p.gols_casa,p.gols_fora,p.gols_pen_casa,p.gols_pen_fora,${sqlNomeAno('p.time_fora_id','p.ano','tf.nome')} AS fora,p.nivel_casa,p.nivel_fora,p.pts_casa,p.pts_fora,COALESCE(c.nome, p.comp_sigla, '—') AS comp` +
     from + w + ` ORDER BY CASE WHEN p.data='' THEN 1 ELSE 0 END, p.data DESC, p.id DESC LIMIT ${PG.size} OFFSET ${PG.page * PG.size}`, params);
   document.getElementById('partidas-table').innerHTML = renderPartidasTable(rows);
   document.getElementById('partidas-pager').innerHTML = total
@@ -3692,12 +3789,11 @@ const $pf = id => document.getElementById('pf-' + id);
 let PF = { orig: null, side: null };
 
 function pfTimeId(txt) {
-  const s = (txt || '').trim().toLowerCase();
-  if (!s) return null;
-  return TIMES.find(t => t.nome.toLowerCase() === s)?.id ?? null;
+  const ano = parseInt($pf('ano').value);
+  return resolverTimePorNome(txt, isNaN(ano) ? null : ano);       // aceita nome atual ou qualquer nome histórico
 }
 function pfPreencherListas() {
-  document.getElementById('dl-times').innerHTML = TIMES.map(t => `<option value="${sbEsc(t.nome)}">${sbEsc(t.nome_curto || '')}</option>`).join('');
+  document.getElementById('dl-times').innerHTML = query('SELECT nome FROM times UNION SELECT nome FROM times_nomes ORDER BY 1').map(t => `<option value="${sbEsc(t.nome)}">`).join('');
   $pf('comp').innerHTML = '<option value="">— Sem campeonato —</option>' +
     COMPS.slice().sort((a, b) => a.nome.localeCompare(b.nome)).map(c => `<option value="${c.id}">${sbEsc(c.nome)} (${c.multiplicador}×)</option>`).join('');
 }
@@ -3711,8 +3807,8 @@ function abrirFormPartida(id) {
   document.getElementById('pf-titulo').textContent = r ? 'Editar partida #' + r.id : 'Nova Partida';
   $pf('comp').value = r?.competicao_id ?? '';
   $pf('ano').value = r?.ano ?? new Date().getFullYear();
-  $pf('casa').value = r ? sbNomeTime(r.time_casa_id) : '';
-  $pf('fora').value = r ? sbNomeTime(r.time_fora_id) : '';
+  $pf('casa').value = r ? nomeNoAno(r.time_casa_id, r.ano) : '';
+  $pf('fora').value = r ? nomeNoAno(r.time_fora_id, r.ano) : '';
   $pf('gc').value = r?.gols_casa ?? 0; $pf('gf').value = r?.gols_fora ?? 0;
   $pf('pc').value = r?.gols_pen_casa ?? ''; $pf('pf').value = r?.gols_pen_fora ?? '';
   $pf('data').value = r?.data ?? '';
@@ -3747,7 +3843,12 @@ function pfLer() {
 }
 function pfAlterou() {
   const r = pfLer();
-  const h = (k, txt, v) => { const el = document.getElementById('pf-' + k + '-hint'); el.innerHTML = txt && !v ? `não encontrado — <a href="#" onclick="abrirNovoTime('${k}');return false" style="color:var(--green)">criar time</a>` : ''; el.className = 'hint warn'; };
+  const h = (k, txt, v) => {
+    const el = document.getElementById('pf-' + k + '-hint');
+    if (txt && !v) { el.innerHTML = `não encontrado — <a href="#" onclick="abrirNovoTime('${k}');return false" style="color:var(--green)">criar time</a>`; el.className = 'hint warn'; }
+    else if (v && sbNomeTime(v).toLowerCase() !== txt.trim().toLowerCase()) { el.textContent = '→ time: ' + sbNomeTime(v); el.className = 'hint'; }
+    else { el.innerHTML = ''; el.className = 'hint'; }
+  };
   h('casa', $pf('casa').value.trim(), r.time_casa_id); h('fora', $pf('fora').value.trim(), r.time_fora_id);
   pfChecarConflito(r, false); pfPreview(r);
 }
@@ -3825,7 +3926,7 @@ function abrirNovoTime(side) {
 function criarTimeRapido() {
   const nome = document.getElementById('nt-nome').value.trim();
   if (!nome) return toast('Informe o nome do time.', true);
-  if (TIMES.some(t => t.nome.toLowerCase() === nome.toLowerCase())) return toast('Já existe um time com esse nome.', true);
+  if (resolverTimePorNome(nome, null)) return toast('Já existe um time com esse nome (atual ou histórico). Use-o, ou ajuste em Nomes.', true);
   const pais = document.getElementById('nt-pais').value.trim() || 'Brasil';
   const uf = document.getElementById('nt-uf').value.trim().toUpperCase() || null;
   const curto = document.getElementById('nt-curto').value.trim() || null;
