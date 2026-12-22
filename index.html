@@ -453,6 +453,7 @@
     </div>
     <div class="tab-panel active" data-group="pont" data-tab="param">
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px"><button class="btn btn-primary" onclick="salvarConfig()">💾 Salvar e Recalcular</button>
+      <button class="btn btn-primary" style="margin-left:8px" onclick="sincronizarNiveisTudo()" title="Compara o nível gravado em cada partida com o cadastro de Times e Nomes e corrige as divergências">🔗 Sincronizar níveis com Times e Nomes</button>
       <button class="btn btn-ghost" style="margin-left:8px" onclick="recalcularManual()" title="Relê os níveis atuais de cada time e recalcula todos os pontos">🔄 Recalcular tudo pelos níveis atuais</button></div>
     <p class="section-title">Vitória</p>
     <div class="config-grid" id="config-vitoria"></div>
@@ -880,6 +881,53 @@ function recalcularTodasPartidas() {
   return partidas.length;
 }
 
+
+// Sincroniza nível/pontos das partidas com times_nivel (fonte única do nível).
+// escopo: {timeId, ano} (ano opcional) ou null = todas. Retorna nº de partidas alteradas.
+function sincronizarNiveisPartidas(escopo, opts) {
+  opts = opts || {};
+  const cfg = getCfg();
+  let where = '', args = [];
+  if (escopo && escopo.timeId) {
+    where = 'WHERE (p.time_casa_id=? OR p.time_fora_id=?)' + (escopo.ano ? ' AND p.ano=?' : '');
+    args = escopo.ano ? [escopo.timeId, escopo.timeId, escopo.ano] : [escopo.timeId, escopo.timeId];
+  }
+  const rows = query(`SELECT p.id,p.ano,p.gols_casa,p.gols_fora,p.time_casa_id,p.time_fora_id,p.mando,
+      p.nivel_casa,p.nivel_fora,p.pts_casa,p.pts_fora,COALESCE(c.multiplicador,1.0) AS mc
+    FROM partidas p LEFT JOIN competicoes c ON c.id=p.competicao_id ${where}`, args);
+  let alteradas = 0, semNivel = 0;
+  const cache = {};
+  const nv = (t, a) => { const k = t + '|' + a; return k in cache ? cache[k] : (cache[k] = resolveNivel(t, a)); };
+  rows.forEach(p => {
+    const nc = nv(p.time_casa_id, p.ano), nf = nv(p.time_fora_id, p.ano);
+    if (nc === null || nf === null) semNivel++;
+    const r = calcPontuacaoV2(p.gols_casa, p.gols_fora, nc, nf, p.mando || 'normal', p.mc, cfg);
+    if (nc !== p.nivel_casa || nf !== p.nivel_fora || r.ptsCasa !== p.pts_casa || r.ptsFora !== p.pts_fora) {
+      exec('UPDATE partidas SET nivel_casa=?,nivel_fora=?,pts_casa=?,pts_fora=? WHERE id=?', [nc, nf, r.ptsCasa, r.ptsFora, p.id]);
+      alteradas++;
+    }
+  });
+  return opts.detalhe ? { total: rows.length, alteradas, semNivel } : alteradas;
+}
+
+// Conta partidas cujo nível gravado difere do cadastro (times_nivel) no ano da partida
+function contarDivergenciaNiveis() {
+  return query(`SELECT COUNT(*) n FROM partidas p
+    LEFT JOIN times tc ON tc.id=p.time_casa_id LEFT JOIN times tf ON tf.id=p.time_fora_id
+    LEFT JOIN times_nivel nc ON nc.time_id=p.time_casa_id AND nc.ano=p.ano
+    LEFT JOIN times_nivel nf ON nf.time_id=p.time_fora_id AND nf.ano=p.ano
+    WHERE (nc.nivel IS NOT NULL AND COALESCE(p.nivel_casa,-1)<>nc.nivel AND COALESCE(tc.pais,'Brasil')='Brasil')
+       OR (nf.nivel IS NOT NULL AND COALESCE(p.nivel_fora,-1)<>nf.nivel AND COALESCE(tf.pais,'Brasil')='Brasil')`)[0].n;
+}
+
+function sincronizarNiveisTudo() {
+  const n = contarDivergenciaNiveis();
+  if (!confirm(`${n} partidas têm nível gravado diferente do cadastro (Times e Nomes).\n\nSincronizar níveis e recalcular os pontos de todas as partidas pelo cadastro atual?`)) return;
+  const r = sincronizarNiveisPartidas(null, {detalhe:true});
+  saveDB(); refreshAll();
+  toast(`✅ ${r.alteradas} partidas atualizadas de ${r.total}.` + (r.semNivel ? ` ⚠️ ${r.semNivel} sem nível cadastrado.` : ''));
+}
+
 function recalcularManual() {
   if (!confirm('Recalcular os pontos de TODAS as partidas?\n\nO sistema irá reler o nível de cada time no ano da partida e recalcular os pontos com a configuração atual.')) return;
   const cfg = getCfg();
@@ -898,7 +946,7 @@ function recalcularManual() {
     const nc = resolveNivel(p.time_casa_id, p.ano);
     const nf = resolveNivel(p.time_fora_id, p.ano);
     if (nc === null || nf === null) semNivel++;
-    const r = calcPontuacao(p.gols_casa, p.gols_fora, nc, nf, p.mando||'normal', p.mc, cfg);
+    const r = calcPontuacaoV2(p.gols_casa, p.gols_fora, nc, nf, p.mando||'normal', p.mc, cfg);
     exec("UPDATE partidas SET nivel_casa=?, nivel_fora=?, pts_casa=?, pts_fora=? WHERE id=?",
       [nc, nf, r.ptsCasa, r.ptsFora, p.id]);
     atualizadas++;
@@ -1843,12 +1891,15 @@ function renderNiveisModal(niveis, id) {
 function salvarNivelAno(timeId, ano, nivel, divisao) {
   exec("INSERT INTO times_nivel (time_id,ano,nivel,divisao) VALUES (?,?,?,?) ON CONFLICT(time_id,ano) DO UPDATE SET nivel=excluded.nivel,divisao=excluded.divisao",
     [timeId, ano, parseInt(nivel), divisao||null]);
+  const nAlt = sincronizarNiveisPartidas({timeId, ano});
   saveDB(); carregarTimes();
+  if (nAlt) toast(`Nível salvo · ${nAlt} partida(s) de ${ano} recalculadas.`);
 }
 
 function excluirNivelAno(timeId, ano) {
   if(!confirm(`Remover nível do ano ${ano}?`)) return;
   exec("DELETE FROM times_nivel WHERE time_id=? AND ano=?", [timeId, ano]);
+  sincronizarNiveisPartidas({timeId, ano});
   saveDB(); renderNiveisModal(null, timeId); carregarTimes();
 }
 
@@ -1882,6 +1933,7 @@ function salvarTime() {
     if(!existenteId) exec("INSERT INTO times (nome,nome_curto,pais,estado) VALUES (?,?,?,?)",[nome,curto,pais,estado]);
     const row={id: existenteId || query("SELECT id FROM times WHERE nome=?",[nome])[0].id};
     exec("INSERT INTO times_nivel (time_id,ano,nivel,divisao) VALUES (?,?,?,?) ON CONFLICT(time_id,ano) DO UPDATE SET nivel=excluded.nivel,divisao=excluded.divisao",[row.id,ano,nivel,divisao]);
+    sincronizarNiveisPartidas({timeId: row.id, ano});
     saveDB(); toast(`Time "${nome}" salvo!`); toggleForm('form-time'); refreshAll();
   } catch(e){}
 }
@@ -2446,7 +2498,8 @@ function importarTimes() {
       });
     } catch(e){ console.error(e); }
   });
-  document.getElementById('imp-times-status').textContent=`${timesOk} times, ${niveisOk} níveis importados`;
+  const nSync = sincronizarNiveisPartidas(null);
+  document.getElementById('imp-times-status').textContent=`${timesOk} times, ${niveisOk} níveis importados` + (nSync ? ` · ${nSync} partidas recalculadas` : '');
   saveDB(); toast(`${timesOk} times importados!`);
   refreshAll();
 }
