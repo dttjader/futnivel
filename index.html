@@ -21,6 +21,10 @@
   nav{padding:16px 10px;flex:1;}
   nav a{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:7px;text-decoration:none;color:var(--muted);font-size:14px;font-weight:500;margin-bottom:3px;transition:all .15s;cursor:pointer;}
   .nav-sec{margin:16px 12px 6px;padding-top:12px;border-top:1px solid var(--border);font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted);opacity:.8;}
+  .tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:22px;flex-wrap:wrap;}
+  .tab{background:none;border:none;border-bottom:2px solid transparent;color:var(--muted);padding:10px 16px;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit;margin-bottom:-1px;}
+  .tab:hover{color:var(--text);} .tab.active{color:var(--green);border-bottom-color:var(--green);}
+  .tab-panel{display:none;} .tab-panel.active{display:block;}
   nav a:hover{color:var(--text);background:var(--surface2);}
   nav a.active{color:var(--green);background:rgba(61,220,132,.1);}
   nav a .icon{font-size:16px;width:20px;text-align:center;}
@@ -132,17 +136,11 @@
     <a class="active" onclick="showPage('dashboard')" data-page="dashboard"><span class="icon">📊</span><span>Dashboard</span></a>
     <a onclick="showPage('ranking')" data-page="ranking"><span class="icon">🏆</span><span>Ranking</span></a>
     <a onclick="showPage('partidas')" data-page="partidas"><span class="icon">📋</span><span>Partidas</span></a>
-    <a onclick="showPage('h2h')" data-page="h2h"><span class="icon">⚔️</span><span>Head-to-Head</span></a>
-    <a onclick="showPage('historico')" data-page="historico"><span class="icon">🕘</span><span>Histórico</span></a>
+    <a onclick="showPage('analise')" data-page="analise"><span class="icon">⚔️</span><span>Times</span></a>
     <div class="nav-sec"><span>Cadastros</span></div>
-    <a onclick="showPage('times')" data-page="times"><span class="icon">👥</span><span>Times</span></a>
-    <a onclick="showPage('aliases')" data-page="aliases"><span class="icon">🔀</span><span>Nomes</span></a>
+    <a onclick="showPage('times')" data-page="times"><span class="icon">👥</span><span>Times e Nomes</span></a>
     <div class="nav-sec"><span>Config</span></div>
     <a onclick="showPage('config')" data-page="config"><span class="icon">⚙️</span><span>Pontuação</span></a>
-    <a onclick="showPage('importar')" data-page="importar"><span class="icon">📥</span><span>Importar</span></a>
-    <a onclick="showPage('pendentes')" data-page="pendentes"><span class="icon">⚠️</span><span id="nav-pendentes-label">Pendentes</span></a>
-    <a onclick="showPage('validador')" data-page="validador"><span class="icon">🔬</span><span>Validador</span></a>
-    <a onclick="showPage('auditoria')" data-page="auditoria"><span class="icon">🔍</span><span>Auditoria</span></a>
     <a onclick="showPage('backup')" data-page="backup"><span class="icon">💾</span><span>Backup</span></a>
     <a onclick="showPage('conexao')" data-page="conexao"><span class="icon">☁️</span><span>Conexão</span></a>
   </nav>
@@ -209,284 +207,12 @@
     <div class="page-header">
       <div><h2>Partidas</h2><p>Cadastro, edição e histórico completo</p></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-ghost" onclick="toggleForm('panel-imp-res')">📥 Importar resultados</button>
         <button class="btn btn-primary" onclick="abrirFormPartida()">➕ Nova Partida</button>
       </div>
     </div>
     <div id="partidas-banner"></div>
-    <div class="filter-bar">
-      <div class="form-group"><label>Time</label><select id="f-time" onchange="filtrarPartidas()"><option value="">Todos</option></select></div>
-      <div class="form-group"><label>Ano</label><input type="number" id="f-ano" placeholder="ex: 2024" style="width:110px" oninput="filtrarPartidas()"></div>
-      <div class="form-group"><label>Competição</label><select id="f-comp" onchange="filtrarPartidas()"><option value="">Todas</option><option value="NULL">Sem competição</option></select></div>
-      <div class="form-group"><label>Validação</label><select id="f-val" onchange="filtrarPartidas()"><option value="">Todas</option><option value="1">Validadas</option><option value="0">Não validadas</option></select></div>
-      <div class="form-group"><label>Buscar</label><input type="text" id="f-busca" placeholder="time, fase, identificador…" style="width:200px" oninput="filtrarPartidas()"></div>
-    </div>
-    <div class="table-wrap" id="partidas-table"></div>
-    <div class="pager" id="partidas-pager"></div>
-  </div>
-
-  <!-- CONEXÃO SUPABASE -->
-  <div class="page" id="page-conexao">
-    <div class="page-header">
-      <div><h2>Conexão Supabase</h2><p>Banco de dados na nuvem — leitura pública, edição apenas para editores autorizados</p></div>
-    </div>
-    <div id="conexao-banner"></div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:20px;">
-      <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px;">
-        <p class="section-title">1. Login de editor</p>
-        <div id="sb-login-form">
-          <div class="form-group" style="margin-bottom:12px"><label>E-mail</label><input type="email" id="sb-login-email" autocomplete="username"></div>
-          <div class="form-group" style="margin-bottom:12px"><label>Senha</label><input type="password" id="sb-login-pass" autocomplete="current-password" onkeydown="if(event.key==='Enter')sbLogin()"></div>
-          <button class="btn btn-primary" onclick="sbLogin()">Entrar</button>
-        </div>
-        <div id="sb-login-info" style="display:none"></div>
-      </div>
-      <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px;">
-        <p class="section-title">2. Sincronização</p>
-        <div id="sb-sync-info" style="font-size:13px;margin-bottom:14px;line-height:1.6"></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="btn btn-ghost" onclick="sbRecarregar()">⬇️ Recarregar da nuvem</button>
-          <button class="btn btn-ghost" onclick="sbEnviarAgora()">⬆️ Enviar pendências</button>
-          <button class="btn btn-ghost" onclick="sbDedupLocalUI()">🔧 Identificar duplicatas</button>
-          <button class="btn btn-ghost" id="sb-btn-conflitos" onclick="sbAbrirConflitos()">⚠️ Conflitos</button>
-        </div>
-        <p class="hint" style="margin-top:12px">O Supabase é a fonte da verdade. O navegador mantém uma cópia local para os cálculos e envia só o que mudou.</p>
-      </div>
-    </div>
-  </div>
-
-  <!-- H2H -->
-  <div class="page" id="page-historico">
-    <div class="page-header">
-      <div><h2>Histórico do Time</h2><p>Resultados, campanhas por ano e adversários</p></div>
-    </div>
-
-    <!-- Filtros -->
-    <div style="display:flex;gap:12px;align-items:flex-end;margin-bottom:24px;flex-wrap:wrap;">
-      <div class="form-group" style="flex:2;min-width:200px">
-        <label>Time</label>
-        <select id="hist-time" style="width:100%" onchange="carregarHistorico()"></select>
-      </div>
-      <div class="form-group">
-        <label>Ano</label>
-        <select id="hist-ano" onchange="carregarHistorico()">
-          <option value="">Todos</option>
-        </select>
-      </div>
-      <div class="form-group">
-        <label>Competição</label>
-        <select id="hist-comp" onchange="carregarHistorico()">
-          <option value="">Todas</option>
-        </select>
-      </div>
-    </div>
-
-    <div id="hist-result"></div>
-  </div>
-
-  <div class="page" id="page-h2h">
-    <div class="page-header"><div><h2>Head-to-Head</h2><p>Comparativo direto entre dois times</p></div></div>
-    <div style="display:flex;gap:12px;align-items:flex-end;margin-bottom:24px;flex-wrap:wrap;">
-      <div class="form-group"><label>Time 1</label><select id="h-t1" style="min-width:200px"></select></div>
-      <div class="form-group"><label>Time 2</label><select id="h-t2" style="min-width:200px"></select></div>
-      <button class="btn btn-primary" onclick="carregarH2H()">🔍 Comparar</button>
-    </div>
-    <div id="h2h-result"></div>
-  </div>
-
-  <!-- TIMES -->
-  <div class="page" id="page-times">
-    <div class="page-header">
-      <div><h2>Times</h2><p>Cadastro e níveis anuais</p></div>
-      <button class="btn btn-primary" onclick="toggleForm('form-time')">➕ Novo Time</button>
-    </div>
-    <div style="display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap;align-items:flex-end;">
-      <div class="form-group" style="flex:2;min-width:180px">
-        <label>Buscar</label>
-        <input type="text" id="t-busca" placeholder="🔍 Nome do time..." oninput="carregarTimes()" style="width:100%">
-      </div>
-      <div class="form-group">
-        <label>País</label>
-        <select id="t-filtro-pais" onchange="carregarTimes()">
-          <option value="">Todos</option>
-        </select>
-      </div>
-      <div class="form-group">
-        <label>Estado</label>
-        <select id="t-filtro-estado" onchange="carregarTimes()">
-          <option value="">Todos</option>
-        </select>
-      </div>
-    </div>
-
-    <div id="form-time" style="display:none;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px;margin-bottom:24px;">
-      <p class="section-title">Cadastrar Time</p>
-      <div class="form-grid">
-        <div class="form-group"><label>Nome completo</label><input type="text" id="t-nome"></div>
-        <div class="form-group"><label>Sigla</label><input type="text" id="t-curto" maxlength="10"></div>
-        <div class="form-group"><label>País</label>
-          <select id="t-pais"><option>Brasil</option><option>Argentina</option><option>Uruguai</option><option>Colômbia</option><option>Chile</option><option>Outro</option></select>
-        </div>
-        <div class="form-group"><label>Estado</label><input type="text" id="t-estado"></div>
-      </div>
-      <div class="divider"></div>
-      <p class="section-title">Nível no Ano</p>
-      <div class="form-grid">
-        <div class="form-group"><label>Ano</label><input type="number" id="t-ano" value="2024"></div>
-        <div class="form-group"><label>Nível</label>
-          <select id="t-nivel">
-            <option value="1">Nível 1 — Série A / Libertadores</option>
-            <option value="2">Nível 2 — Série B / Sul-Americana</option>
-            <option value="3">Nível 3 — Série C / Regionais</option>
-            <option value="4">Nível 4 — Série D e abaixo</option>
-          </select>
-        </div>
-        <div class="form-group"><label>Divisão (opcional)</label><input type="text" id="t-divisao"></div>
-      </div>
-      <button class="btn btn-primary" onclick="salvarTime()">💾 Salvar</button>
-      <button class="btn btn-ghost" style="margin-left:8px" onclick="toggleForm('form-time')">Cancelar</button>
-    </div>
-    <div class="table-wrap" id="times-table"></div>
-  </div>
-
-  <!-- NOMES DOS TIMES -->
-  <div class="page" id="page-aliases">
-    <div class="page-header">
-      <div><h2>Nomes dos Times</h2><p>Um time pode mudar de nome — e até voltar a um nome antigo. Registre cada nome com o seu período.</p></div>
-      <button class="btn btn-primary" onclick="abrirFormNome()">➕ Novo nome</button>
-    </div>
-
-    <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-bottom:20px;font-size:13px;color:var(--muted);line-height:1.6">
-      <strong style="color:var(--text)">Como funciona:</strong>
-      o nome do time na aba Times é o <b>nome atual</b>. Aqui ficam os nomes anteriores com <b>ano de início e de fim</b> (deixe em branco o que não souber).
-      <ul style="margin:6px 0 0 18px">
-        <li>A importação e o cadastro de partidas reconhecem <b>qualquer</b> nome do time.</li>
-        <li>As listas mostram o nome vigente <b>em cada temporada</b> (quando o período está registrado).</li>
-        <li>Ao registrar um nome com início e <b>sem fim</b>, ele vira o nome atual e o anterior é encerrado no ano anterior. Um nome antigo pode voltar: é só cadastrar um novo período.</li>
-        <li>Dois clubes cadastrados por engano como times separados? Use <b>“Mesclar times”</b> (ação explícita, com confirmação).</li>
-        <li>Informe apenas períodos reais, de preferência conferidos em mais de uma fonte.</li>
-      </ul>
-    </div>
-
-    <div style="display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap;align-items:center">
-      <input type="text" id="al-busca" placeholder="🔍 Buscar time ou nome..." oninput="carregarAliases()" style="flex:1;min-width:200px">
-      <label style="display:flex;gap:6px;align-items:center;font-size:13px;color:var(--muted)"><input type="checkbox" id="al-todos" onchange="carregarAliases()" style="width:auto"> mostrar todos os times</label>
-      <button class="btn" onclick="exportarAliases()" title="Exportar nomes como TSV">📤 Exportar</button>
-      <button class="btn" onclick="document.getElementById('al-import-file').click()" title="Importar nomes de TSV (time_principal, nome, ano_inicio, ano_fim)">📥 Importar</button>
-      <input type="file" id="al-import-file" accept=".tsv,.txt,.csv" style="display:none" onchange="importarAliasesArquivo(this)">
-    </div>
-
-    <div id="aliases-table"></div>
-  </div>
-
-  <div class="page" id="page-config">
-    <div class="page-header">
-      <div><h2>Configuração de Pontuação</h2><p>Ajuste pesos e multiplicadores do sistema</p></div>
-      <button class="btn btn-primary" onclick="salvarConfig()">💾 Salvar e Recalcular</button>
-      <button class="btn btn-ghost" style="margin-left:8px" onclick="recalcularManual()" title="Relê os níveis atuais de cada time e recalcula todos os pontos">🔄 Recalcular tudo pelos níveis atuais</button>
-    </div>
-    <p class="section-title">Vitória</p>
-    <div class="config-grid" id="config-vitoria"></div>
-    <div class="divider"></div>
-    <p class="section-title">Derrota</p>
-    <div class="config-grid" id="config-derrota"></div>
-    <div class="divider"></div>
-    <p class="section-title">Empate</p>
-    <div class="config-grid" id="config-empate"></div>
-    <div class="divider"></div>
-    <p class="section-title">Mando de Campo</p>
-    <div class="config-grid" id="config-mando"></div>
-    <div class="divider"></div>
-    <p class="section-title">Tabela de Pontuação (valores atuais)</p>
-    <div class="table-wrap"><table class="pts-table" id="pts-table-preview">
-      <thead><tr>
-        <th>Situação do Vencedor</th><th>Pts Vencedor</th><th>Pts Perdedor</th>
-        <th>Empate (time A)</th><th>Empate (adv)</th>
-      </tr></thead>
-      <tbody id="pts-table-body"></tbody>
-    </table></div>
-  </div>
-
-
-  <!-- VALIDADOR -->
-  <div class="page" id="page-validador">
-    <div class="page-header"><div><h2>Validador de Pontuação</h2><p>Simule e verifique o cálculo passo a passo</p></div></div>
-    <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px;margin-bottom:20px;">
-      <p class="section-title">Simular Partida</p>
-      <div class="form-grid">
-        <div class="form-group"><label>Gols Casa</label><input type="number" id="v-gc" min="0" value="2" oninput="validar()"></div>
-        <div class="form-group"><label>Gols Fora</label><input type="number" id="v-gf" min="0" value="0" oninput="validar()"></div>
-        <div class="form-group"><label>Nível Casa</label><select id="v-nc" onchange="validar()">
-          <option value="">—</option><option value="1">N1</option><option value="2">N2</option>
-          <option value="3">N3</option><option value="4" selected>N4</option></select></div>
-        <div class="form-group"><label>Nível Fora</label><select id="v-nf" onchange="validar()">
-          <option value="">—</option><option value="1">N1</option><option value="2">N2</option>
-          <option value="3">N3</option><option value="4" selected>N4</option></select></div>
-        <div class="form-group"><label>Mando</label><select id="v-mando" onchange="validar()">
-          <option value="normal">Normal</option><option value="neutro">Neutro</option></select></div>
-        <div class="form-group"><label>Mult. Competição</label>
-          <input type="number" id="v-mc" step="0.1" value="0.7" oninput="validar()"></div>
-      </div>
-      <div id="validator-result"></div>
-    </div>
-    <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px;">
-      <p class="section-title">Tabela de Referência (pré-mando e pré-competição)</p>
-      <p style="font-size:12px;color:var(--muted);margin-bottom:10px;">×1.0 casa / ×1.20 fora × mult.competição = valor final</p>
-      <div class="table-wrap"><table class="pts-table">
-        <thead><tr><th>Situação do Time A</th><th>Vitória (A)</th><th>Derrota (A)</th><th>Empate (A)</th><th>Empate (B)</th></tr></thead>
-        <tbody id="ref-table-body"></tbody>
-      </table></div>
-    </div>
-  </div>
-
-  <!-- IMPORTAR -->
-  <div class="page" id="page-auditoria">
-    <div class="page-header">
-      <div><h2>Auditoria de Pontuação</h2><p>Confira os detalhes de cada partida</p></div>
-    </div>
-    <!-- Filtros -->
-    <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-bottom:16px;display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
-      <div style="flex:1;min-width:130px">
-        <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px">Ano</label>
-        <select id="aud-ano" onchange="carregarAuditoria()" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px 8px;color:var(--text);font-size:13px">
-          <option value="">Todos</option>
-        </select>
-      </div>
-      <div style="flex:2;min-width:180px">
-        <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px">Competição</label>
-        <select id="aud-comp" onchange="carregarAuditoria()" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px 8px;color:var(--text);font-size:13px">
-          <option value="">Todas</option>
-        </select>
-      </div>
-      <div style="flex:2;min-width:180px">
-        <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px">Time (casa ou fora)</label>
-        <input id="aud-time" type="text" placeholder="Nome do time..." oninput="carregarAuditoria()" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px 8px;color:var(--text);font-size:13px;box-sizing:border-box">
-      </div>
-      <div style="flex:1;min-width:100px">
-        <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px">Resultado</label>
-        <select id="aud-res" onchange="carregarAuditoria()" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px 8px;color:var(--text);font-size:13px">
-          <option value="">Todos</option>
-          <option value="V">V casa</option>
-          <option value="D">V fora</option>
-          <option value="E">Empate</option>
-        </select>
-      </div>
-      <div style="flex:1;min-width:100px">
-        <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px">Mostrar</label>
-        <select id="aud-limite" onchange="carregarAuditoria()" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px 8px;color:var(--text);font-size:13px">
-          <option value="50">50</option>
-          <option value="100">100</option>
-          <option value="250">250</option>
-          <option value="999999">Todos</option>
-        </select>
-      </div>
-    </div>
-    <div id="aud-total" style="font-size:12px;color:var(--muted);margin-bottom:8px"></div>
-    <!-- Lista de partidas -->
-    <div id="aud-lista"></div>
-  </div>
-
-  <div class="page" id="page-importar">
-    <div class="page-header"><div><h2>Importar Dados</h2><p>Carregue resultados e times via arquivo</p></div></div>
+    <div id="panel-imp-res" style="display:none">
     <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px;margin-bottom:20px;">
       <p class="section-title">📄 Importar Resultados (.txt / .tsv)</p>
       <p style="font-size:13px;color:var(--muted);margin-bottom:14px;">
@@ -540,6 +266,110 @@
         <div class="table-wrap" id="imp-preview-table"></div>
       </div>
     </div>
+    </div>
+    <div class="filter-bar">
+      <div class="form-group"><label>Time</label><select id="f-time" onchange="filtrarPartidas()"><option value="">Todos</option></select></div>
+      <div class="form-group"><label>Ano</label><input type="number" id="f-ano" placeholder="ex: 2024" style="width:110px" oninput="filtrarPartidas()"></div>
+      <div class="form-group"><label>Competição</label><select id="f-comp" onchange="filtrarPartidas()"><option value="">Todas</option><option value="NULL">Sem competição</option></select></div>
+      <div class="form-group"><label>Validação</label><select id="f-val" onchange="filtrarPartidas()"><option value="">Todas</option><option value="1">Validadas</option><option value="0">Não validadas</option></select></div>
+      <div class="form-group"><label>Buscar</label><input type="text" id="f-busca" placeholder="time, fase, identificador…" style="width:200px" oninput="filtrarPartidas()"></div>
+    </div>
+    <div class="table-wrap" id="partidas-table"></div>
+    <div class="pager" id="partidas-pager"></div>
+  </div>
+
+  <!-- CONEXÃO SUPABASE -->
+  <div class="page" id="page-conexao">
+    <div class="page-header">
+      <div><h2>Conexão Supabase</h2><p>Banco de dados na nuvem — leitura pública, edição apenas para editores autorizados</p></div>
+    </div>
+    <div id="conexao-banner"></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:20px;">
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px;">
+        <p class="section-title">1. Login de editor</p>
+        <div id="sb-login-form">
+          <div class="form-group" style="margin-bottom:12px"><label>E-mail</label><input type="email" id="sb-login-email" autocomplete="username"></div>
+          <div class="form-group" style="margin-bottom:12px"><label>Senha</label><input type="password" id="sb-login-pass" autocomplete="current-password" onkeydown="if(event.key==='Enter')sbLogin()"></div>
+          <button class="btn btn-primary" onclick="sbLogin()">Entrar</button>
+        </div>
+        <div id="sb-login-info" style="display:none"></div>
+      </div>
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px;">
+        <p class="section-title">2. Sincronização</p>
+        <div id="sb-sync-info" style="font-size:13px;margin-bottom:14px;line-height:1.6"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-ghost" onclick="sbRecarregar()">⬇️ Recarregar da nuvem</button>
+          <button class="btn btn-ghost" onclick="sbEnviarAgora()">⬆️ Enviar pendências</button>
+          <button class="btn btn-ghost" onclick="sbDedupLocalUI()">🔧 Identificar duplicatas</button>
+          <button class="btn btn-ghost" id="sb-btn-conflitos" onclick="sbAbrirConflitos()">⚠️ Conflitos</button>
+        </div>
+        <p class="hint" style="margin-top:12px">O Supabase é a fonte da verdade. O navegador mantém uma cópia local para os cálculos e envia só o que mudou.</p>
+      </div>
+    </div>
+    <div style="background:var(--surface);border:1px solid #e74c3c44;border-radius:var(--radius);padding:24px;margin-top:20px">
+      <p class="section-title" style="color:#e74c3c">⚠️ Zona de perigo — medida extrema</p>
+      <p style="font-size:13px;color:var(--muted);margin-bottom:16px;line-height:1.6">
+        Apaga <strong>todos os times, níveis, nomes e partidas</strong> do Supabase e desta cópia local.<br>
+        Competições e parâmetros de pontuação são mantidos. Só editores autenticados podem usar.<br>
+        Um backup (.frdb) é baixado automaticamente antes e é preciso digitar uma frase de confirmação.
+      </p>
+      <button class="btn" style="background:#e74c3c;color:#fff;border:none" onclick="zerarBanco()">🗑 Zerar times e partidas…</button>
+    </div>
+  </div>
+
+  <!-- TIMES (análise): Histórico + Comparar -->
+  <div class="page" id="page-analise">
+    <div class="page-header"><div><h2>Times</h2><p>Histórico de um time e comparação direta entre dois times</p></div></div>
+    <div class="tabs" data-group="analise">
+      <button class="tab active" data-tab="hist" onclick="abrirAba('analise','hist')">📋 Histórico</button>
+      <button class="tab" data-tab="comp" onclick="abrirAba('analise','comp')">⚔️ Comparar (Head-to-Head)</button>
+    </div>
+    <div class="tab-panel active" data-group="analise" data-tab="hist">
+    <!-- Filtros -->
+    <div style="display:flex;gap:12px;align-items:flex-end;margin-bottom:24px;flex-wrap:wrap;">
+      <div class="form-group" style="flex:2;min-width:200px">
+        <label>Time</label>
+        <select id="hist-time" style="width:100%" onchange="carregarHistorico()"></select>
+      </div>
+      <div class="form-group">
+        <label>Ano</label>
+        <select id="hist-ano" onchange="carregarHistorico()">
+          <option value="">Todos</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Competição</label>
+        <select id="hist-comp" onchange="carregarHistorico()">
+          <option value="">Todas</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="hist-result"></div>
+    </div>
+    <div class="tab-panel" data-group="analise" data-tab="comp">
+    <div style="display:flex;gap:12px;align-items:flex-end;margin-bottom:24px;flex-wrap:wrap;">
+      <div class="form-group"><label>Time 1</label><select id="h-t1" style="min-width:200px"></select></div>
+      <div class="form-group"><label>Time 2</label><select id="h-t2" style="min-width:200px"></select></div>
+      <button class="btn btn-primary" onclick="carregarH2H()">🔍 Comparar</button>
+    </div>
+    <div id="h2h-result"></div>
+    </div>
+  </div>
+
+  <!-- TIMES -->
+  <div class="page" id="page-times">
+    <div class="page-header">
+      <div><h2>Times e Nomes</h2><p>Cadastro, níveis anuais e histórico de nomes de cada time</p></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-ghost" onclick="toggleForm('panel-imp-times')">📥 Importar times</button>
+        <button class="btn btn-ghost" onclick="exportarAliases()" title="Exportar nomes (TSV)">📤 Exportar nomes</button>
+        <button class="btn btn-ghost" onclick="document.getElementById('al-import-file').click()" title="Importar nomes (TSV: time_principal, nome, ano_inicio, ano_fim)">📥 Importar nomes</button>
+        <button class="btn btn-primary" onclick="toggleForm('form-time')">➕ Novo Time</button>
+      </div>
+      <input type="file" id="al-import-file" accept=".tsv,.txt,.csv" style="display:none" onchange="importarAliasesArquivo(this)">
+    </div>
+    <div id="panel-imp-times" style="display:none">
     <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px;">
       <p class="section-title">👥 Importar Cadastro de Times (.tsv)</p>
       <p style="font-size:13px;color:var(--muted);margin-bottom:14px;">
@@ -564,11 +394,155 @@
         <span id="imp-times-status" style="font-size:13px;color:var(--muted)"></span>
       </div>
     </div>
+    </div>
+    <div style="display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap;align-items:flex-end;">
+      <div class="form-group" style="flex:2;min-width:180px">
+        <label>Buscar</label>
+        <input type="text" id="t-busca" placeholder="🔍 Nome atual ou nome antigo do time..." oninput="carregarTimes()" style="width:100%">
+      </div>
+      <div class="form-group">
+        <label>País</label>
+        <select id="t-filtro-pais" onchange="carregarTimes()">
+          <option value="">Todos</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Estado</label>
+        <select id="t-filtro-estado" onchange="carregarTimes()">
+          <option value="">Todos</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="form-time" style="display:none;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px;margin-bottom:24px;">
+      <p class="section-title">Cadastrar Time</p>
+      <div class="form-grid">
+        <div class="form-group"><label>Nome completo</label><input type="text" id="t-nome"></div>
+        <div class="form-group"><label>Sigla</label><input type="text" id="t-curto" maxlength="10"></div>
+        <div class="form-group"><label>País</label>
+          <select id="t-pais"><option>Brasil</option><option>Argentina</option><option>Uruguai</option><option>Colômbia</option><option>Chile</option><option>Outro</option></select>
+        </div>
+        <div class="form-group"><label>Estado</label><input type="text" id="t-estado"></div>
+      </div>
+      <div class="divider"></div>
+      <p class="section-title">Nível no Ano</p>
+      <div class="form-grid">
+        <div class="form-group"><label>Ano</label><input type="number" id="t-ano" value="2024"></div>
+        <div class="form-group"><label>Nível</label>
+          <select id="t-nivel">
+            <option value="1">Nível 1 — Série A / Libertadores</option>
+            <option value="2">Nível 2 — Série B / Sul-Americana</option>
+            <option value="3">Nível 3 — Série C / Regionais</option>
+            <option value="4">Nível 4 — Série D e abaixo</option>
+          </select>
+        </div>
+        <div class="form-group"><label>Divisão (opcional)</label><input type="text" id="t-divisao"></div>
+      </div>
+      <button class="btn btn-primary" onclick="salvarTime()">💾 Salvar</button>
+      <button class="btn btn-ghost" style="margin-left:8px" onclick="toggleForm('form-time')">Cancelar</button>
+    </div>
+    <div class="table-wrap" id="times-table"></div>
+  </div>
+
+  <div class="page" id="page-config">
+    <div class="page-header"><div><h2>Pontuação</h2><p>Parâmetros do cálculo, simulador e auditoria partida a partida</p></div></div>
+    <div class="tabs" data-group="pont">
+      <button class="tab active" data-tab="param" onclick="abrirAba('pont','param')">⚙️ Parâmetros</button>
+      <button class="tab" data-tab="sim" onclick="abrirAba('pont','sim')">🔬 Simulador</button>
+      <button class="tab" data-tab="aud" onclick="abrirAba('pont','aud')">🔍 Auditoria</button>
+    </div>
+    <div class="tab-panel active" data-group="pont" data-tab="param">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px"><button class="btn btn-primary" onclick="salvarConfig()">💾 Salvar e Recalcular</button>
+      <button class="btn btn-ghost" style="margin-left:8px" onclick="recalcularManual()" title="Relê os níveis atuais de cada time e recalcula todos os pontos">🔄 Recalcular tudo pelos níveis atuais</button></div>
+    <p class="section-title">Vitória</p>
+    <div class="config-grid" id="config-vitoria"></div>
+    <div class="divider"></div>
+    <p class="section-title">Derrota</p>
+    <div class="config-grid" id="config-derrota"></div>
+    <div class="divider"></div>
+    <p class="section-title">Empate</p>
+    <div class="config-grid" id="config-empate"></div>
+    <div class="divider"></div>
+    <p class="section-title">Mando de Campo</p>
+    <div class="config-grid" id="config-mando"></div>
+    <div class="divider"></div>
+    <p class="section-title">Tabela de Pontuação (valores atuais)</p>
+    <div class="table-wrap"><table class="pts-table" id="pts-table-preview">
+      <thead><tr>
+        <th>Situação do Vencedor</th><th>Pts Vencedor</th><th>Pts Perdedor</th>
+        <th>Empate (time A)</th><th>Empate (adv)</th>
+      </tr></thead>
+      <tbody id="pts-table-body"></tbody>
+    </table></div>
+
+    </div>
+    <div class="tab-panel" data-group="pont" data-tab="sim">
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px;margin-bottom:20px;">
+      <p class="section-title">Simular Partida</p>
+      <div class="form-grid">
+        <div class="form-group"><label>Gols Casa</label><input type="number" id="v-gc" min="0" value="2" oninput="validar()"></div>
+        <div class="form-group"><label>Gols Fora</label><input type="number" id="v-gf" min="0" value="0" oninput="validar()"></div>
+        <div class="form-group"><label>Nível Casa</label><select id="v-nc" onchange="validar()">
+          <option value="">—</option><option value="1">N1</option><option value="2">N2</option>
+          <option value="3">N3</option><option value="4" selected>N4</option></select></div>
+        <div class="form-group"><label>Nível Fora</label><select id="v-nf" onchange="validar()">
+          <option value="">—</option><option value="1">N1</option><option value="2">N2</option>
+          <option value="3">N3</option><option value="4" selected>N4</option></select></div>
+        <div class="form-group"><label>Mando</label><select id="v-mando" onchange="validar()">
+          <option value="normal">Normal</option><option value="neutro">Neutro</option></select></div>
+        <div class="form-group"><label>Mult. Competição</label>
+          <input type="number" id="v-mc" step="0.1" value="0.7" oninput="validar()"></div>
+      </div>
+      <div id="validator-result"></div>
+    </div>
+    </div>
+    <div class="tab-panel" data-group="pont" data-tab="aud">
+    <!-- Filtros -->
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-bottom:16px;display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
+      <div style="flex:1;min-width:130px">
+        <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px">Ano</label>
+        <select id="aud-ano" onchange="carregarAuditoria()" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px 8px;color:var(--text);font-size:13px">
+          <option value="">Todos</option>
+        </select>
+      </div>
+      <div style="flex:2;min-width:180px">
+        <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px">Competição</label>
+        <select id="aud-comp" onchange="carregarAuditoria()" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px 8px;color:var(--text);font-size:13px">
+          <option value="">Todas</option>
+        </select>
+      </div>
+      <div style="flex:2;min-width:180px">
+        <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px">Time (casa ou fora)</label>
+        <input id="aud-time" type="text" placeholder="Nome do time..." oninput="carregarAuditoria()" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px 8px;color:var(--text);font-size:13px;box-sizing:border-box">
+      </div>
+      <div style="flex:1;min-width:100px">
+        <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px">Resultado</label>
+        <select id="aud-res" onchange="carregarAuditoria()" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px 8px;color:var(--text);font-size:13px">
+          <option value="">Todos</option>
+          <option value="V">V casa</option>
+          <option value="D">V fora</option>
+          <option value="E">Empate</option>
+        </select>
+      </div>
+      <div style="flex:1;min-width:100px">
+        <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px">Mostrar</label>
+        <select id="aud-limite" onchange="carregarAuditoria()" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px 8px;color:var(--text);font-size:13px">
+          <option value="50">50</option>
+          <option value="100">100</option>
+          <option value="250">250</option>
+          <option value="999999">Todos</option>
+        </select>
+      </div>
+    </div>
+    <div id="aud-total" style="font-size:12px;color:var(--muted);margin-bottom:8px"></div>
+    <!-- Lista de partidas -->
+    <div id="aud-lista"></div>
+    </div>
   </div>
 
   <!-- BACKUP -->
   <div class="page" id="page-backup">
-    <div class="page-header"><div><h2>Backup</h2><p>Exportar e importar o banco de dados completo</p></div></div>
+    <div class="page-header"><div><h2>Backup</h2><p>Cópia de segurança das bases. A fonte da verdade é o Supabase.</p></div></div>
 
     <!-- EXPORTAR -->
     <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px;margin-bottom:20px">
@@ -583,76 +557,6 @@
       <div id="export-info" style="margin-top:12px;font-size:12px;color:var(--muted)"></div>
     </div>
 
-    <!-- IMPORTAR -->
-    <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px">
-      <p class="section-title">📥 Importar banco de dados</p>
-      <p style="font-size:13px;color:var(--muted);margin-bottom:16px">
-        Carrega um arquivo <code style="background:var(--surface2);padding:2px 6px;border-radius:4px">.frdb</code> ou <code style="background:var(--surface2);padding:2px 6px;border-radius:4px">.json</code> exportado anteriormente.<br>
-        <strong style="color:var(--red)">⚠️ Atenção:</strong> substitui completamente o banco atual.
-      </p>
-      <div onclick="document.getElementById('backup-file').click()"
-           ondragover="event.preventDefault();this.style.borderColor='var(--green)'"
-           ondragleave="this.style.borderColor='var(--border)'"
-           ondrop="handleDropBackup(event)"
-           style="border:2px dashed var(--border);border-radius:10px;padding:32px;text-align:center;cursor:pointer;margin-bottom:16px;transition:border-color .2s">
-        <div style="font-size:32px;margin-bottom:8px">📂</div>
-        <div style="font-weight:600;margin-bottom:4px">Arraste o arquivo .frdb ou .json aqui</div>
-        <div style="font-size:12px;color:var(--muted)">ou clique para selecionar</div>
-        <input type="file" id="backup-file" accept=".frdb,.json" style="display:none" onchange="carregarArquivoBackup(this)">
-      </div>
-      <div id="backup-preview" style="display:none;background:var(--surface2);border-radius:8px;padding:16px;margin-bottom:16px">
-        <p class="section-title" style="margin-bottom:8px">Resumo do arquivo</p>
-        <div id="backup-preview-info" style="font-size:13px;color:var(--muted)"></div>
-      </div>
-      <button id="btn-restaurar" class="btn btn-primary" style="display:none" onclick="restaurarBanco()">✅ Restaurar banco</button>
-    </div>
-
-    <!-- ZERAR -->
-    <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px;margin-top:20px;border-color:#e74c3c44">
-      <p class="section-title" style="color:#e74c3c">⚠️ Zona de perigo</p>
-      <p style="font-size:13px;color:var(--muted);margin-bottom:16px">
-        Apaga <strong>todos os times, níveis e partidas</strong>.<br>
-        Competições e configurações de pontuação são mantidas.<br>
-        <strong style="color:var(--red)">Faça um backup antes!</strong>
-      </p>
-      <button class="btn" style="background:#e74c3c;color:#fff;border:none" onclick="zerarBanco()">🗑 Zerar times e partidas</button>
-    </div>
-  </div>
-
-
-  <!-- PENDENTES -->
-  <div class="page" id="page-pendentes">
-    <div class="page-header">
-      <div><h2>Partidas Pendentes</h2><p>Duplicatas e registros pulados aguardando revisão</p></div>
-      <div style="display:flex;gap:8px">
-        <button class="btn btn-ghost" onclick="limparPendentes()">🗑 Limpar lista</button>
-        <button class="btn btn-primary" onclick="importarSelecionados()">✅ Importar selecionados</button>
-      </div>
-    </div>
-    <div id="pendentes-vazio" style="display:none" class="empty-state"><div class="icon">✅</div><p>Nenhuma partida pendente.</p></div>
-    <div id="pendentes-conteudo">
-      <!-- Seção: Duplicatas no arquivo -->
-      <div id="sec-dup-arquivo" style="display:none;margin-bottom:24px">
-        <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
-          <h3 style="margin:0;font-size:15px">🔁 Duplicatas no arquivo <span id="cnt-dup-arquivo" style="background:var(--surface2);padding:2px 8px;border-radius:999px;font-size:13px"></span></h3>
-          <button class="btn btn-ghost" style="font-size:12px;padding:4px 10px" onclick="selecionarTodos('dup-arquivo', true)">Selecionar todos</button>
-          <button class="btn btn-ghost" style="font-size:12px;padding:4px 10px" onclick="selecionarTodos('dup-arquivo', false)">Desmarcar todos</button>
-        </div>
-        <p style="font-size:12px;color:var(--muted);margin-bottom:10px">Linhas com exatamente o mesmo conteúdo que já apareceu antes no arquivo. Pode ser jogo de ida/volta com mesmo placar — selecione os que devem ser importados.</p>
-        <div class="table-wrap" id="tabela-dup-arquivo"></div>
-      </div>
-
-      <!-- Seção: Pulados por já existirem -->
-      <div id="sec-dup-banco" style="display:none">
-        <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
-          <h3 style="margin:0;font-size:15px">🏦 Pulados por já existirem no banco <span id="cnt-dup-banco" style="background:var(--surface2);padding:2px 8px;border-radius:999px;font-size:13px"></span></h3>
-          <button class="btn btn-ghost" style="font-size:12px;padding:4px 10px" onclick="selecionarTodos('dup-banco', true)">Selecionar todos</button>
-          <button class="btn btn-ghost" style="font-size:12px;padding:4px 10px" onclick="selecionarTodos('dup-banco', false)">Desmarcar todos</button>
-        </div>
-        <p style="font-size:12px;color:var(--muted);margin-bottom:10px">Partidas puladas pois já existe um jogo idêntico (mesmos times, mesmo placar, mesmo ano) em outra competição. Selecione os que realmente são jogos distintos.</p>
-        <div class="table-wrap" id="tabela-dup-banco"></div>
-      </div>
-    </div>
   </div>
 
 </main>
@@ -1179,60 +1083,6 @@ function carregarRanking() {
 // ─────────────────────────────────────────
 // PARTIDAS
 // ─────────────────────────────────────────
-function editarCompPartida(partidaId, compAtualId) {
-  const comps = query('SELECT id, nome FROM competicoes ORDER BY nome');
-  const modal = document.createElement('div');
-  modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:9999;display:flex;align-items:center;justify-content:center';
-
-  const opts = '<option value="">— Sem competição —</option>' +
-    comps.map(c => `<option value="${c.id}" ${c.id == compAtualId ? 'selected' : ''}>${c.nome}</option>`).join('');
-
-  modal.innerHTML = `
-    <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px;min-width:320px;max-width:90vw">
-      <p class="section-title" style="margin-bottom:16px">🏆 Alterar Competição</p>
-      <div class="form-group">
-        <label>Competição</label>
-        <select id="modal-comp-sel" style="width:100%">${opts}</select>
-      </div>
-      <div style="display:flex;gap:10px;margin-top:20px;justify-content:flex-end">
-        <button class="btn" onclick="this.closest('[style*=fixed]').remove()">Cancelar</button>
-        <button class="btn btn-primary" onclick="confirmarEditarComp(${partidaId})">💾 Salvar</button>
-      </div>
-    </div>`;
-  document.body.appendChild(modal);
-  modal.addEventListener('click', e => { if (e.target === modal) modal.remove(); });
-}
-
-function confirmarEditarComp(partidaId) {
-  const sel = document.getElementById('modal-comp-sel');
-  const novoCompId = sel.value ? parseInt(sel.value) : null;
-
-  // Recalcular pontos com nova competição
-  const p = query('SELECT * FROM partidas WHERE id=?', [partidaId])[0];
-  if (!p) return;
-  let mc = 1.0;
-  if (novoCompId) {
-    const c = query('SELECT multiplicador FROM competicoes WHERE id=?', [novoCompId])[0];
-    if (c) mc = c.multiplicador;
-  }
-  const cfg = getCfg();
-  const nc = resolveNivel(p.time_casa_id, p.ano, p.nivel_casa);
-  const nf = resolveNivel(p.time_fora_id, p.ano, p.nivel_fora);
-  const r = calcPontuacaoV2(p.gols_casa, p.gols_fora, nc, nf, 'casa', mc, cfg);
-
-  exec('UPDATE partidas SET competicao_id=?, pts_casa=?, pts_fora=? WHERE id=?',
-    [novoCompId, r.ptsCasa, r.ptsFora, partidaId]);
-  saveDB();
-
-  document.querySelector('[style*="position:fixed"]')?.remove();
-  carregarPartidas();
-  toast('✅ Competição atualizada.');
-}
-
-// ─────────────────────────────────────────
-// H2H
-// ─────────────────────────────────────────
-
 // ═══════════════════════════════════════════════════════
 // HISTÓRICO DO TIME
 // ═══════════════════════════════════════════════════════
@@ -1755,7 +1605,7 @@ function nmSalvar() {
   const d = nmLer(), P = nmPlano(d);
   if (P.erro) { nmAlterou(); return toast(P.erro, true); }
   try { nmAplicar(d, P); } catch (e) { return; }
-  saveDB(); fecharFormNome(); refreshAll(); carregarAliases();
+  saveDB(); fecharFormNome(); refreshAll(); nmRefresh();
   toast(d.id ? 'Nome atualizado.' : 'Nome registrado.');
 }
 function excluirNome(id) {
@@ -1765,56 +1615,38 @@ function excluirNome(id) {
   const eh = r.nome === r.atual && r.ano_fim == null;
   if (!confirm(`Excluir o nome "${r.nome}" (${r.ano_inicio ?? '?'}–${r.ano_fim ?? 'atual'}) de "${r.atual}"?\n\nAs partidas NÃO são alteradas.${eh ? '\nEste é o nome atual: o nome do time permanece, só some o registro do período.' : '\nA importação deixará de reconhecer este nome para esse time.'}`)) return;
   exec('DELETE FROM times_nomes WHERE id=?', [id]);
-  saveDB(); refreshAll(); carregarAliases(); toast('Nome removido.');
+  saveDB(); refreshAll(); nmRefresh(); toast('Nome removido.');
 }
 
 // ── lista ──
 function preencherSelectTimes() {
-  const dl = document.getElementById('dl-nm-times');
-  if (dl) dl.innerHTML = query('SELECT nome FROM times ORDER BY nome').map(t => `<option value="${nmEsc(t.nome)}">`).join('');
-  const dm = document.getElementById('dl-mesclar');
-  if (dm) dm.innerHTML = query('SELECT nome FROM times ORDER BY nome').map(t => `<option value="${nmEsc(t.nome)}">`).join('');
+  const opts = query('SELECT nome FROM times ORDER BY nome').map(t => `<option value="${nmEsc(t.nome)}">`).join('');
+  ['dl-nm-times', 'dl-mesclar'].forEach(id => { const el = document.getElementById(id); if (el) el.innerHTML = opts; });
 }
-function carregarAliases() {
-  const el = document.getElementById('aliases-table');
-  if (!el) return;
-  const busca = (document.getElementById('al-busca')?.value || '').trim().toLowerCase();
-  const todos = document.getElementById('al-todos')?.checked;
+let NM_TIME = null;
+function nmRefresh() {
+  carregarTimes();
+  if (NM_TIME != null && document.getElementById('modal-nomes-time').classList.contains('open')) nmRenderModal();
+}
+function abrirNomesTime(timeId) { NM_TIME = timeId; preencherSelectTimes(); nmRenderModal(); document.getElementById('modal-nomes-time').classList.add('open'); }
+function fecharNomesTime() { NM_TIME = null; document.getElementById('modal-nomes-time').classList.remove('open'); }
+function nmRenderModal() {
+  const t = query('SELECT id,nome,pais,estado FROM times WHERE id=?', [NM_TIME])[0];
+  if (!t) return fecharNomesTime();
   const pode = sbCanWrite();
-  const times = query('SELECT id,nome,pais,estado FROM times ORDER BY nome');
-  const porTime = {};
-  query('SELECT * FROM times_nomes ORDER BY time_id, COALESCE(ano_inicio,-1), COALESCE(ano_fim,9999), nome').forEach(r => (porTime[r.time_id] ||= []).push(r));
-  let lista = times.filter(t => {
-    const ns = porTime[t.id] || [];
-    if (busca) return t.nome.toLowerCase().includes(busca) || ns.some(n => n.nome.toLowerCase().includes(busca));
-    return todos || ns.length > 0;
-  });
-  const total = lista.length;
-  lista = lista.slice(0, 100);
-  if (!lista.length) {
-    el.innerHTML = `<div class="empty-state"><div class="icon">🔀</div><p>${busca || todos ? 'Nenhum time encontrado.' : 'Nenhum time com nomes anteriores cadastrados. Use “➕ Novo nome” ou marque “mostrar todos os times”.'}</p></div>`;
-    return;
-  }
-  el.innerHTML = lista.map(t => {
-    const ns = porTime[t.id] || [];
-    const linhas = ns.map(n => {
-      const atual = n.nome === t.nome && n.ano_fim == null;
-      return `<tr><td style="font-weight:600">${nmEsc(n.nome)}${atual ? ' <span class="tag-val">atual</span>' : ''}</td>
-        <td>${nmPeriodoTxt(n)}</td>
-        <td style="color:var(--muted);font-size:12px">${nmEsc((n.fontes || '').split('\n')[0] || '')}${n.observacoes ? ' · ' + nmEsc(n.observacoes) : ''}</td>
-        <td style="white-space:nowrap;text-align:right">${pode ? `<button class="icon-btn" title="Editar" onclick="abrirFormNome(${n.id})">✏️</button><button class="icon-btn" title="Excluir" onclick="excluirNome(${n.id})">🗑</button>` : ''}</td></tr>`;
-    }).join('');
-    const implicito = !ns.some(n => n.nome === t.nome && n.ano_fim == null)
-      ? `<tr><td style="font-weight:600">${nmEsc(t.nome)} <span class="tag-val">atual</span></td><td style="color:var(--muted)">período não registrado</td><td></td><td></td></tr>` : '';
-    return `<div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px 20px;margin-bottom:14px">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
-        <div><span style="font-family:'Barlow Condensed',sans-serif;font-size:20px;font-weight:700">${nmEsc(t.nome)}</span>
-          <span style="color:var(--muted);font-size:12px;margin-left:8px">${nmEsc(t.pais || '')}${t.estado ? ' · ' + nmEsc(t.estado) : ''}</span></div>
-        ${pode ? `<div><button class="btn btn-ghost" onclick="abrirFormNome(null, ${t.id})">➕ Nome</button>
-          <button class="btn btn-ghost" onclick="abrirMesclar(${t.id})" title="É o mesmo clube que outro time cadastrado separadamente">🔀 Mesclar times…</button></div>` : ''}
-      </div>
-      <table><thead><tr><th>Nome</th><th>Período</th><th>Fonte / observação</th><th></th></tr></thead><tbody>${implicito}${linhas}</tbody></table></div>`;
-  }).join('') + (total > 100 ? `<p class="hint">Mostrando 100 de ${total}. Refine a busca.</p>` : '');
+  const ns = query('SELECT * FROM times_nomes WHERE time_id=? ORDER BY COALESCE(ano_inicio,-1), COALESCE(ano_fim,9999), nome', [t.id]);
+  document.getElementById('nt-titulo').textContent = t.nome;
+  document.getElementById('nt-sub').textContent = `${t.pais || ''}${t.estado ? ' · ' + t.estado : ''} — nome atual`;
+  const implicito = !ns.some(n => n.nome === t.nome && n.ano_fim == null)
+    ? `<tr><td style="font-weight:600">${nmEsc(t.nome)} <span class="tag-val">atual</span></td><td style="color:var(--muted)">período não registrado</td><td></td><td></td></tr>` : '';
+  const linhas = ns.map(n => `<tr><td style="font-weight:600">${nmEsc(n.nome)}${n.nome === t.nome && n.ano_fim == null ? ' <span class="tag-val">atual</span>' : ''}</td>
+    <td>${nmPeriodoTxt(n)}</td>
+    <td style="color:var(--muted);font-size:12px">${nmEsc((n.fontes || '').split('\n')[0] || '')}${n.observacoes ? ' · ' + nmEsc(n.observacoes) : ''}</td>
+    <td style="white-space:nowrap;text-align:right">${pode ? `<button class="icon-btn" title="Editar" onclick="abrirFormNome(${n.id})">✏️</button><button class="icon-btn" title="Excluir" onclick="excluirNome(${n.id})">🗑</button>` : ''}</td></tr>`).join('');
+  document.getElementById('nt-lista').innerHTML = `<div class="table-wrap"><table><thead><tr><th>Nome</th><th>Período</th><th>Fonte / observação</th><th></th></tr></thead><tbody>${implicito}${linhas}</tbody></table></div>`;
+  document.getElementById('nt-acoes').style.display = pode ? 'flex' : 'none';
+  document.getElementById('nt-add').onclick = () => abrirFormNome(null, t.id);
+  document.getElementById('nt-mesclar').onclick = () => abrirMesclar(t.id);
 }
 
 // ── mesclar (explícito; antes era um efeito colateral de criar alias) ──
@@ -1839,7 +1671,7 @@ function confirmarMesclar() {
   if (!confirm(`Mesclar "${o}" em "${destNome}"?\n\n• as partidas e os níveis passam para "${destNome}"\n• "${o}" vira nome anterior de "${destNome}"\n• o time "${o}" deixa de existir como time separado\n\nNão há como desfazer.`)) return;
   try { mesclarTimes(oldId, newId); } catch (e) { console.error(e); return toast('Erro ao mesclar: ' + e.message, true); }
   saveDB(); document.getElementById('modal-mesclar').classList.remove('open');
-  refreshAll(); carregarAliases(); toast(`"${o}" mesclado em "${destNome}".`);
+  refreshAll(); nmRefresh(); toast(`"${o}" mesclado em "${destNome}".`);
 }
 function mesclarTimes(oldId, newId) {
   const old = query('SELECT * FROM times WHERE id=?', [oldId])[0], nv = query('SELECT * FROM times WHERE id=?', [newId])[0];
@@ -1896,7 +1728,7 @@ function importarAliasesArquivo(input) {
       nmAplicar(d, P); ok++;
     });
     input.value = '';
-    saveDB(); refreshAll(); carregarAliases();
+    saveDB(); refreshAll(); nmRefresh();
     toast(`${ok} nomes importados.` + (erros.length ? ` ${erros.length} com erro (veja o console).` : ''), erros.length > 0 && !ok);
     if (erros.length) console.warn('Erros na importação de nomes:\n' + erros.join('\n'));
   };
@@ -1904,7 +1736,7 @@ function importarAliasesArquivo(input) {
 }
 
 function carregarTimes() {
-  const todos = query(`SELECT t.id,t.nome,t.nome_curto,t.pais,t.estado,GROUP_CONCAT(tn.ano||':N'||tn.nivel,' | ') AS niveis FROM times t LEFT JOIN times_nivel tn ON tn.time_id=t.id GROUP BY t.id ORDER BY t.nome`);
+  const todos = query(`SELECT t.id,t.nome,t.nome_curto,t.pais,t.estado,GROUP_CONCAT(tn.ano||':N'||tn.nivel,' | ') AS niveis, (SELECT GROUP_CONCAT(n.nome,' | ') FROM times_nomes n WHERE n.time_id=t.id AND n.nome<>t.nome) AS outros_nomes FROM times t LEFT JOIN times_nivel tn ON tn.time_id=t.id GROUP BY t.id ORDER BY t.nome`);
 
   // Popular selects de país e estado (só na primeira vez ou quando vazio)
   const selPais = document.getElementById('t-filtro-pais');
@@ -1923,7 +1755,7 @@ function carregarTimes() {
   const filtroPais = selPais?.value || '';
   const filtroEstado = selEstado?.value || '';
   const times = todos.filter(t =>
-    (!busca || t.nome.toLowerCase().includes(busca)) &&
+    (!busca || t.nome.toLowerCase().includes(busca) || (t.outros_nomes||'').toLowerCase().includes(busca)) &&
     (!filtroPais || t.pais === filtroPais) &&
     (!filtroEstado || t.estado === filtroEstado)
   );
@@ -1931,12 +1763,13 @@ function carregarTimes() {
   if(!times.length){document.getElementById('times-table').innerHTML=`<div class="empty-state"><div class="icon">👥</div><p>Nenhum time encontrado.</p></div>`;return;}
   document.getElementById('times-table').innerHTML=`<table><thead><tr><th>Nome</th><th>Sigla</th><th>País</th><th>Estado</th><th>Níveis por Ano</th><th></th></tr></thead><tbody>
     ${times.map(t=>`<tr>
-      <td style="font-weight:600">${t.nome}</td>
+      <td style="font-weight:600">${t.nome}${t.outros_nomes ? `<div style="font-size:11px;font-weight:400;color:var(--muted)">também: ${t.outros_nomes}</div>` : ''}</td>
       <td style="color:var(--muted)">${t.nome_curto||'—'}</td>
       <td>${t.pais}</td>
       <td>${t.estado||'—'}</td>
       <td style="font-size:12px;color:var(--muted)">${t.niveis||'—'}</td>
       <td style="white-space:nowrap">
+        <button onclick="abrirNomesTime(${t.id})" style="background:none;border:none;cursor:pointer;color:var(--muted);font-size:15px;padding:2px 5px;border-radius:4px" title="Nomes do time (histórico, períodos, mesclar)">🔀</button>
         <button onclick="abrirEditarTime(${t.id})" style="background:none;border:none;cursor:pointer;color:var(--muted);font-size:15px;padding:2px 5px;border-radius:4px;transition:color 0.15s" title="Editar time" onmouseover="this.style.color='var(--accent)'" onmouseout="this.style.color='var(--muted)'">✏️</button>
         <button onclick="abrirEditarNiveis(${t.id})" style="background:none;border:none;cursor:pointer;color:var(--muted);font-size:15px;padding:2px 5px;border-radius:4px;transition:color 0.15s" title="Editar níveis por ano" onmouseover="this.style.color='var(--accent)'" onmouseout="this.style.color='var(--muted)'">📅</button>
       </td>
@@ -2210,23 +2043,6 @@ function validar() {
         </div>
       </div>
     </div>`;
-  atualizarRefTable();
-}
-
-function atualizarRefTable() {
-  if (!DB) return;
-  const cfg = getCfg();
-  const cenarios=[["3 níveis mais fraco",-3],["2 níveis mais fraco",-2],["1 nível mais fraco",-1],
-                  ["Mesmo nível",0],["1 nível mais forte",1],["2 níveis mais forte",2],["3 níveis mais forte",3]];
-  const cls=v=>v>0?'pts-pos':v<0?'pts-neg':'pts-zero';
-  const fmt=v=>v===0?'0':(v>0?'+':'')+parseFloat(v).toFixed(1);
-  const body=cenarios.map(([desc,diff])=>{
-    const pv=calcPtsTimeV2('V',diff,cfg).pts, pd=calcPtsTimeV2('D',-diff,cfg).pts;
-    const peA=calcPtsTimeV2('E',diff,cfg).pts, peB=calcPtsTimeV2('E',-diff,cfg).pts;
-    return `<tr><td style="text-align:left;color:var(--text)">${desc}</td><td class="${cls(pv)}">${fmt(pv)}</td><td class="${cls(pd)}">${fmt(pd)}</td><td class="${cls(peA)}">${fmt(peA)}</td><td class="${cls(peB)}">${fmt(peB)}</td></tr>`;
-  }).join('');
-  const el=document.getElementById('ref-table-body');
-  if(el) el.innerHTML=body;
 }
 
 // ─────────────────────────────────────────
@@ -2532,13 +2348,13 @@ function executarImport() {
   const ignorarDupArquivo = document.getElementById('imp-ignorar-dup')?.checked !== false;
   const ignorarExistentes = document.getElementById('imp-ignorar-existentes')?.checked !== false;
 
-  // Separar dups do arquivo para a fila de pendentes
+  // Repetições idênticas dentro do arquivo
   const dupArquivoList = ignorarDupArquivo ? partidas.filter(p => p.dupArquivo) : [];
   const fila = ignorarDupArquivo ? partidas.filter(p => !p.dupArquivo) : partidas;
   const total = fila.length;
   const BLOCO = 500;
   let offset = 0, ok = 0, fail = 0, puladas = dupArquivoList.length;
-  const dupBancoList = []; // acumula {anterior, atual} durante o loop
+  let jaExistiam = 0;  // partidas idênticas já cadastradas na mesma competição
 
   // UI
   document.getElementById('btn-importar').disabled = true;
@@ -2565,15 +2381,10 @@ function executarImport() {
         const foraId = getOrCreateTime(p.fora, nivelPartida, ano, p.uf);
         if (!casaId||!foraId) throw new Error('time null');
         if (ignorarExistentes) {
-          const existe = query("SELECT id, competicao_id FROM partidas WHERE ano=? AND time_casa_id=? AND time_fora_id=? AND gols_casa=? AND gols_fora=?",
-            [ano, casaId, foraId, p.gols_casa, p.gols_fora]);
-          if (existe.length) {
-            dupBancoList.push({
-              atual: { uf: p.uf, casa: p.casa, gc: p.gols_casa, gf: p.gols_fora, fora: p.fora, linha: '(novo)' },
-              anterior: { uf: p.uf + ' (banco)', casa: p.casa, gc: p.gols_casa, gf: p.gols_fora, fora: p.fora, linha: '(banco)' }
-            });
-            puladas++; return;
-          }
+          // mesma competição + ano + times + placar = a mesma partida (chave única); em outra competição é outro jogo
+          const existe = query("SELECT id FROM partidas WHERE competicao_id IS ? AND ano=? AND time_casa_id=? AND time_fora_id=? AND gols_casa=? AND gols_fora=?",
+            [compId, ano, casaId, foraId, p.gols_casa, p.gols_fora]);
+          if (existe.length) { jaExistiam++; puladas++; return; }
         }
         const nc = resolveNivel(casaId,ano), nf = resolveNivel(foraId,ano);
         const r = calcPontuacaoV2(p.gols_casa,p.gols_fora,nc,nf,mando,mc,cfg);
@@ -2598,15 +2409,8 @@ function executarImport() {
       document.getElementById('imp-texto').value = '';
       document.getElementById('imp-preview').style.display = 'none';
       document.getElementById('imp-status').innerHTML = '';
-      // Registrar pendentes para revisão
-      const cfgPendentes = { ano, compSel, mando, cfg };
-      registrarPendentes(
-        dupArquivoList.map(p => ({ uf: p.uf, casa: p.casa, gc: p.gols_casa, gf: p.gols_fora, fora: p.fora, linha: '(arquivo)' })),
-        dupBancoList,
-        cfgPendentes
-      );
-      const temPendentes = dupArquivoList.length + dupBancoList.length > 0;
-      toast(`✅ ${ok} partidas importadas${puladas?' · '+puladas+' puladas':''}${fail?' · '+fail+' erros':''}.${temPendentes?' ⚠️ Verifique a aba Pendentes.':''}`);
+      if (dupArquivoList.length) console.info('Repetidas no arquivo (ignoradas):', dupArquivoList.map(p => `${p.uf} ${p.casa} ${p.gols_casa}-${p.gols_fora} ${p.fora}`));
+      toast(`${ok} partidas importadas` + (jaExistiam ? ` · ${jaExistiam} já existiam` : '') + (dupArquivoList.length ? ` · ${dupArquivoList.length} repetidas no arquivo ignoradas` : '') + (fail ? ` · ${fail} erros` : '') + '.', fail > 0 && !ok);;
       refreshAll();
     }
   }
@@ -2793,41 +2597,23 @@ function showPage(name){
   document.querySelectorAll('nav a').forEach(a=>a.classList.remove('active'));
   document.getElementById(`page-${name}`).classList.add('active');
   document.querySelector(`nav a[data-page="${name}"]`).classList.add('active');
-  if(name==='validador'){validar();atualizarRefTable();}
-  if(name==='auditoria'){inicializarFiltrosAuditoria();carregarAuditoria();}
+  if(name==='config'){abrirAba('pont', document.querySelector('.tabs[data-group="pont"] .tab.active')?.dataset.tab || 'param');}
   if(name==='times'){carregarTimes();}
-  if(name==='aliases'){carregarAliases();preencherSelectTimes();}
-  if(name==='historico'){inicializarHistorico();}
+  if(name==='analise'){inicializarHistorico();}
+  if(name==='partidas'){carregarPartidas();}
+}
+function abrirAba(grupo, aba){
+  document.querySelectorAll(`.tabs[data-group="${grupo}"] .tab`).forEach(b=>b.classList.toggle('active',b.dataset.tab===aba));
+  document.querySelectorAll(`.tab-panel[data-group="${grupo}"]`).forEach(p=>p.classList.toggle('active',p.dataset.tab===aba));
+  if(grupo==='pont'&&aba==='sim'){validar();}
+  if(grupo==='pont'&&aba==='aud'){inicializarFiltrosAuditoria();carregarAuditoria();}
+  if(grupo==='analise'&&aba==='hist'){inicializarHistorico();}
 }
 function toggleForm(id){const el=document.getElementById(id);el.style.display=el.style.display==='none'?'block':'none';}
 function toast(msg,error=false){const t=document.getElementById('toast');t.textContent=(error?'❌ ':'✅ ')+msg;t.className='toast show'+(error?' error':'');setTimeout(()=>t.className='toast',3500);}
 
 initSQLite().catch(e=>{document.body.innerHTML=`<div style="display:flex;align-items:center;justify-content:center;height:100vh;color:#e05252;font-family:monospace">Erro: ${e.message}</div>`;});
 
-// ─────────────────────────────────────────
-// ZERAR BANCO
-// ─────────────────────────────────────────
-function zerarBanco() {
-  const nPartidas = query('SELECT COUNT(*) AS n FROM partidas')[0]?.n || 0;
-  const nTimes = query('SELECT COUNT(*) AS n FROM times')[0]?.n || 0;
-  if (!confirm(`Zerar o banco de dados?\n\n${nTimes} times e ${nPartidas} partidas serão excluídos permanentemente.\n\nCompetições e configurações serão mantidas.`)) return;
-  // Segunda confirmação
-  const conf = prompt('Digite ZERAR para confirmar:');
-  if (conf !== 'ZERAR') { toast('Operação cancelada.'); return; }
-  exec('PRAGMA foreign_keys = OFF');
-  exec('DELETE FROM partidas');
-  exec('DELETE FROM times_nivel');
-  exec('DELETE FROM times_nomes');
-  exec('DELETE FROM times');
-  exec('PRAGMA foreign_keys = ON');
-  saveDB();
-  refreshAll();
-  toast('✅ Banco zerado. Times e partidas removidos.');
-}
-
-// ─────────────────────────────────────────
-// BACKUP — EXPORTAR / IMPORTAR
-// ─────────────────────────────────────────
 function exportarBanco() {
   try {
     const data = DB.export();
@@ -2871,224 +2657,30 @@ function exportarJSON() {
   } catch(e) { toast('Erro ao exportar JSON: ' + e.message, true); }
 }
 
-let _backupPayload = null;
-
-function handleDropBackup(e) {
-  e.preventDefault();
-  const file = e.dataTransfer.files[0];
-  if (file) processarArquivoBackup(file);
-}
-
-function carregarArquivoBackup(input) {
-  const file = input.files[0];
-  if (file) processarArquivoBackup(file);
-}
-
-function processarArquivoBackup(file) {
-  const reader = new FileReader();
-  const isFrdb = file.name.endsWith('.frdb');
-  reader.onload = e => {
-    try {
-      const text = e.target.result;
-      const parsed = JSON.parse(text);
-      if (isFrdb) {
-        // .frdb = array de bytes do SQLite
-        if (!Array.isArray(parsed)) throw new Error('Formato inválido');
-        _backupPayload = { tipo: 'frdb', data: parsed };
-        const nBytes = parsed.length;
-        // Tentar contar registros
-        try {
-          const tmpDB = new SQL.Database(new Uint8Array(parsed));
-          const np = tmpDB.exec('SELECT COUNT(*) FROM partidas')[0]?.values[0][0] || 0;
-          const nt = tmpDB.exec('SELECT COUNT(*) FROM times')[0]?.values[0][0] || 0;
-          document.getElementById('backup-preview-info').innerHTML =
-            `<strong>${nt}</strong> times · <strong>${np}</strong> partidas · ${(nBytes/1024).toFixed(1)} KB`;
-          tmpDB.close();
-        } catch(e2) {
-          document.getElementById('backup-preview-info').textContent = `${(nBytes/1024).toFixed(1)} KB`;
-        }
-      } else {
-        // .json
-        if (!parsed.times || !parsed.partidas) throw new Error('JSON inválido — faltam campos');
-        _backupPayload = { tipo: 'json', data: parsed };
-        document.getElementById('backup-preview-info').innerHTML =
-          `<strong>${parsed.times.length}</strong> times · <strong>${parsed.partidas.length}</strong> partidas` +
-          (parsed.exportado ? ` · exportado em ${parsed.exportado.slice(0,10)}` : '');
-      }
-      document.getElementById('backup-preview').style.display = 'block';
-      document.getElementById('btn-restaurar').style.display = 'inline-block';
-    } catch(e) {
-      toast('Erro ao ler arquivo: ' + e.message, true);
-      _backupPayload = null;
-      document.getElementById('backup-preview').style.display = 'none';
-      document.getElementById('btn-restaurar').style.display = 'none';
-    }
-  };
-  reader.readAsText(file);
-}
-
-function restaurarBanco() {
-  if (!_backupPayload) return;
-  if (!confirm('Substituir o banco atual pelo arquivo selecionado?\n\nEssa ação não pode ser desfeita.')) return;
-  try {
-    if (_backupPayload.tipo === 'frdb') {
-      DB = new SQL.Database(new Uint8Array(_backupPayload.data));
-    } else {
-      // Recriar do JSON
-      DB = new SQL.Database();
-      applySchema();
-      const d = _backupPayload.data;
-      // Config
-      if (d.config_pontuacao) d.config_pontuacao.forEach(c => {
-        exec('INSERT OR REPLACE INTO config_pontuacao (chave,valor,descricao) VALUES (?,?,?)', [c.chave, c.valor, c.descricao||null]);
-      });
-      // Competições
-      if (d.competicoes) d.competicoes.forEach(c => {
-        exec('INSERT OR IGNORE INTO competicoes (id,nome,tipo,multiplicador) VALUES (?,?,?,?)', [c.id, c.nome, c.tipo||null, c.multiplicador||1.0]);
-      });
-      // Times
-      if (d.times) d.times.forEach(t => {
-        exec('INSERT OR IGNORE INTO times (id,nome,nome_curto,pais,estado) VALUES (?,?,?,?,?)', [t.id, t.nome, t.nome_curto||null, t.pais||'Brasil', t.estado||null]);
-      });
-      // Níveis
-      if (d.niveis) d.niveis.forEach(n => {
-        exec('INSERT OR IGNORE INTO times_nivel (time_id,ano,nivel,divisao) VALUES (?,?,?,?)', [n.time_id, n.ano, n.nivel, n.divisao||null]);
-      });
-      // Partidas
-      if (d.partidas) d.partidas.forEach(p => {
-        exec('INSERT OR IGNORE INTO partidas (id,data,ano,time_casa_id,time_fora_id,gols_casa,gols_fora,nivel_casa,nivel_fora,pts_casa,pts_fora,competicao_id,mando) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
-          [p.id,p.data,p.ano,p.time_casa_id,p.time_fora_id,p.gols_casa,p.gols_fora,p.nivel_casa,p.nivel_fora,p.pts_casa,p.pts_fora,p.competicao_id||null,p.mando||'normal']);
-      });
-    }
-    saveDB();
-    TIMES = query('SELECT * FROM times ORDER BY nome');
-    COMPS = query('SELECT * FROM competicoes ORDER BY multiplicador DESC');
-    populateSelects();
-    refreshAll();
-    _backupPayload = null;
-    document.getElementById('backup-preview').style.display = 'none';
-    document.getElementById('btn-restaurar').style.display = 'none';
-    document.getElementById('backup-file').value = '';
-    toast('✅ Banco restaurado com sucesso!');
-  } catch(e) { toast('Erro ao restaurar: ' + e.message, true); }
-}
-
-
 // ─────────────────────────────────────────
-// PENDENTES
+// ZERAR BASE (medida extrema — Conexão)
 // ─────────────────────────────────────────
-let _pendentes = { dupArquivo: [], dupBanco: [] };
-let _pendentesConfig = {}; // ano, compSel, nivelDefault, mando, cfg
-
-function registrarPendentes(dupArquivo, dupBanco, config) {
-  _pendentes = { dupArquivo, dupBanco };
-  _pendentesConfig = config;
-  const total = dupArquivo.length + dupBanco.length;
-  // Atualizar badge no nav
-  const lbl = document.getElementById('nav-pendentes-label');
-  if (lbl) lbl.textContent = total > 0 ? `Pendentes (${total})` : 'Pendentes';
-  renderPendentes();
-}
-
-function renderPendentes() {
-  const { dupArquivo, dupBanco } = _pendentes;
-  const total = dupArquivo.length + dupBanco.length;
-
-  document.getElementById('pendentes-vazio').style.display = total === 0 ? 'flex' : 'none';
-  document.getElementById('pendentes-conteudo').style.display = total > 0 ? 'block' : 'none';
-
-  // Seção dups arquivo
-  const secA = document.getElementById('sec-dup-arquivo');
-  secA.style.display = dupArquivo.length ? 'block' : 'none';
-  document.getElementById('cnt-dup-arquivo').textContent = dupArquivo.length;
-  if (dupArquivo.length) {
-    document.getElementById('tabela-dup-arquivo').innerHTML = renderTabelaPendentes(dupArquivo, 'dup-arquivo');
-  }
-
-  // Seção dups banco
-  const secB = document.getElementById('sec-dup-banco');
-  secB.style.display = dupBanco.length ? 'block' : 'none';
-  document.getElementById('cnt-dup-banco').textContent = dupBanco.length;
-  if (dupBanco.length) {
-    document.getElementById('tabela-dup-banco').innerHTML = renderTabelaPendentes(dupBanco, 'dup-banco', true);
-  }
-}
-
-function renderTabelaPendentes(lista, grupo, showConflito=false) {
-  const rows = lista.map((item, i) => {
-    const p = showConflito ? item.atual : item;
-    const conf = showConflito ? item.anterior : null;
-    const nivel = SERIE_NIVEL[p.uf] || 4;
-    const nivelBadge = nivel ? `<span class="badge badge-n${nivel}" style="font-size:11px">N${nivel}</span>` : '';
-    const confStr = conf ? `<div style="font-size:11px;color:var(--muted);margin-top:2px">Conflito: ${conf.uf} L${conf.linha}</div>` : '';
-    return `<tr>
-      <td><input type="checkbox" data-grupo="${grupo}" data-idx="${i}" style="cursor:pointer"></td>
-      <td style="color:var(--muted);font-size:12px">${p.uf}${confStr}</td>
-      <td style="font-weight:600;text-align:right">${p.casa}</td>
-      <td class="score-cell">${p.gc}×${p.gf}</td>
-      <td style="font-weight:600">${p.fora}</td>
-      <td>${nivelBadge}</td>
-      <td style="color:var(--muted);font-size:11px">L${p.linha}</td>
-    </tr>`;
-  }).join('');
-  return `<table><thead><tr><th></th><th>Comp</th><th style="text-align:right">Casa</th><th style="text-align:center">Placar</th><th>Fora</th><th>Nível</th><th>Linha</th></tr></thead><tbody>${rows}</tbody></table>`;
-}
-
-function selecionarTodos(grupo, marcar) {
-  document.querySelectorAll(`input[data-grupo="${grupo}"]`).forEach(cb => cb.checked = marcar);
-}
-
-function importarSelecionados() {
-  const cfg = _pendentesConfig;
-  if (!cfg.ano) return toast('Nenhuma importação em andamento.', true);
-
-  const selecionados = [];
-  document.querySelectorAll('input[data-grupo]:checked').forEach(cb => {
-    const grupo = cb.dataset.grupo;
-    const idx = parseInt(cb.dataset.idx);
-    const item = grupo === 'dup-arquivo' ? _pendentes.dupArquivo[idx] : _pendentes.dupBanco[idx]?.atual;
-    if (item) selecionados.push(item);
-  });
-
-  if (!selecionados.length) return toast('Nenhuma partida selecionada.', true);
-
-  let ok = 0, fail = 0;
-  selecionados.forEach(p => {
-    try {
-      let compId = cfg.compSel==='auto' ? resolveCompId(p.uf) : cfg.compSel ? parseInt(cfg.compSel) : null;
-      let mc = 1.0;
-      if (compId) { const c=query("SELECT multiplicador FROM competicoes WHERE id=?",[compId])[0]; if(c) mc=c.multiplicador; }
-      const nivelPartida = UF_NIVEL[p.uf] || 4;
-      const casaId = getOrCreateTime(p.casa, nivelPartida, cfg.ano, p.uf);
-      const foraId = getOrCreateTime(p.fora, nivelPartida, cfg.ano, p.uf);
-      if (!casaId||!foraId) throw new Error('time null');
-      const nc = resolveNivel(casaId, cfg.ano), nf = resolveNivel(foraId, cfg.ano);
-      const r = calcPontuacaoV2(p.gc, p.gf, nc, nf, cfg.mando, mc, cfg.cfg);
-      exec("INSERT INTO partidas (data,ano,competicao_id,time_casa_id,time_fora_id,gols_casa,gols_fora,nivel_casa,nivel_fora,pts_casa,pts_fora) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-        [`${cfg.ano}-01-01`, cfg.ano, compId, casaId, foraId, p.gc, p.gf, nc, nf, r.ptsCasa, r.ptsFora]);
-      ok++;
-    } catch(e) { fail++; console.error(e,p); }
-  });
-
-  // Remover os importados da lista
-  const importadosIdx = { 'dup-arquivo': [], 'dup-banco': [] };
-  document.querySelectorAll('input[data-grupo]:checked').forEach(cb => {
-    importadosIdx[cb.dataset.grupo].push(parseInt(cb.dataset.idx));
-  });
-  _pendentes.dupArquivo = _pendentes.dupArquivo.filter((_,i) => !importadosIdx['dup-arquivo'].includes(i));
-  _pendentes.dupBanco = _pendentes.dupBanco.filter((_,i) => !importadosIdx['dup-banco'].includes(i));
-
+async function zerarBanco() {
+  if (!sbCanWrite()) return toast('Somente editores autenticados podem zerar a base.', true);
+  const nPartidas = query('SELECT COUNT(*) AS n FROM partidas')[0]?.n || 0;
+  const nTimes = query('SELECT COUNT(*) AS n FROM times')[0]?.n || 0;
+  const onde = SB.enabled ? 'do Supabase e deste navegador' : 'deste navegador';
+  if (!confirm(`ZERAR A BASE?\n\n${nTimes} times e ${nPartidas} partidas (com níveis e nomes) serão apagados ${onde}.\n\nCompetições e parâmetros de pontuação são mantidos.\nUm backup (.frdb) será baixado antes.`)) return;
+  const frase = SB.enabled ? 'ZERAR FUTNIVEL' : 'ZERAR';
+  const conf = prompt(`Para confirmar, digite exatamente: ${frase}`);
+  if ((conf || '').trim() !== frase) { toast('Operação cancelada.'); return; }
+  try { exportarBanco(); } catch (e) { console.error(e); }
+  exec('PRAGMA foreign_keys = OFF');
+  exec('DELETE FROM partidas');
+  exec('DELETE FROM times_nivel');
+  exec('DELETE FROM times_nomes');
+  exec('DELETE FROM times');
+  exec('PRAGMA foreign_keys = ON');
   saveDB();
+  if (SB.enabled) { clearTimeout(SB.timer); await sbPush({ force: true }); }
   refreshAll();
-  registrarPendentes(_pendentes.dupArquivo, _pendentes.dupBanco, _pendentesConfig);
-  toast(`✅ ${ok} partidas importadas${fail?' · '+fail+' erros':''}.`);
-}
-
-function limparPendentes() {
-  if (!confirm('Limpar a lista de pendentes sem importar?')) return;
-  _pendentes = { dupArquivo: [], dupBanco: [] };
-  registrarPendentes([], [], {});
-  toast('Lista limpa.');
+  if (SB.enabled && SB.status !== 'ok') toast('Base local zerada, mas o envio ao Supabase não concluiu: ' + SB.msg, true);
+  else toast('Base zerada. Times e partidas removidos.');
 }
 
 </script>
@@ -3143,7 +2735,24 @@ function limparPendentes() {
     </div>
   </div>
 
-    <datalist id="dl-nm-times"></datalist>
+    <div class="overlay" id="modal-nomes-time">
+    <div class="dialog" style="width:720px">
+      <h3 id="nt-titulo"></h3>
+      <p class="sub" id="nt-sub"></p>
+      <p style="font-size:12px;color:var(--muted);line-height:1.6;margin-bottom:14px">
+        O nome do cadastro é o <b>nome atual</b>. Aqui ficam os nomes anteriores com <b>ano de início e de fim</b> (deixe em branco o que não souber). A importação e o cadastro de partidas reconhecem qualquer nome, e as listas mostram o nome da época.
+        Registrar um nome com início e <b>sem fim</b> o torna o nome atual e encerra o anterior no ano anterior; um nome antigo pode voltar com um novo período.
+        Informe apenas períodos reais, de preferência conferidos em mais de uma fonte.
+      </p>
+      <div id="nt-lista"></div>
+      <div id="nt-acoes" style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
+        <button class="btn btn-primary" id="nt-add">➕ Novo nome / período</button>
+        <button class="btn btn-ghost" id="nt-mesclar" title="É o mesmo clube que outro time cadastrado separadamente">🔀 Mesclar com outro time…</button>
+      </div>
+      <div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="btn btn-ghost" onclick="fecharNomesTime()">Fechar</button></div>
+    </div>
+  </div>
+  <datalist id="dl-nm-times"></datalist>
   <datalist id="dl-mesclar"></datalist>
   <div class="overlay" id="modal-nome">
     <div class="dialog" style="width:560px">
