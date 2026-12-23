@@ -1145,7 +1145,8 @@ function carregarRanking() {
 // ═══════════════════════════════════════════════════════
 // HISTÓRICO DO TIME
 // ═══════════════════════════════════════════════════════
-const HIST = { iniciado: false };
+const HIST = { iniciado: false, pag: { camp: 0, adv: 0 }, dados: {} };
+const HIST_PP = 20;
 
 function histOpts(sel, itens, vazio, manter) {
   const atual = manter ? sel.value : '';
@@ -1172,19 +1173,19 @@ function inicializarHistorico() {
 }
 
 // País/UF → lista de times
-function histFiltrarTimes(manter, resetUF) {
+function histFiltrarTimes(manter, resetUF, manterUF) {
   const pais = document.getElementById('hist-pais').value;
   const selUF = document.getElementById('hist-uf');
   const ufs = query("SELECT DISTINCT estado FROM times WHERE COALESCE(pais,'Brasil')=? AND estado IS NOT NULL AND estado<>'' ORDER BY estado", [pais]).map(r => r.estado);
   selUF.disabled = !ufs.length;
-  histOpts(selUF, ufs.map(u => [u, u]), 'Todas', manter && !resetUF);
+  histOpts(selUF, ufs.map(u => [u, u]), 'Todas', (manter || manterUF) && !resetUF);
   const uf = selUF.value;
   const times = query("SELECT id,nome FROM times WHERE COALESCE(pais,'Brasil')=?" + (uf ? ' AND estado=?' : '') + ' ORDER BY nome', uf ? [pais, uf] : [pais]);
-  histOpts(document.getElementById('hist-time'), times.map(t => [t.id, t.nome]), '— selecione um time —', manter);
+  histOpts(document.getElementById('hist-time'), times.map(t => [t.id, t.nome]), '— selecione um time —', manter && !manterUF);
 }
 
 function histMudouPais() { histFiltrarTimes(false, true); histMudouTime(); }
-function histMudouUF() { histFiltrarTimes(false); histMudouTime(); }
+function histMudouUF() { histFiltrarTimes(true, false, true); histMudouTime(); }
 
 function histAleatorio() {
   const sel = document.getElementById('hist-time');
@@ -1242,6 +1243,23 @@ function nivelConfrontoLabel(sigla) {
   return null;
 }
 
+const HIST_TIPOS = {
+  top: { cor: '#c4a8ff', nome: 'Internacional / Copa do Brasil' },
+  nac: { cor: '#8be3a8', nome: 'Nacional' },
+  reg: { cor: '#ffc983', nome: 'Regional' },
+  est: { cor: '#8ccbff', nome: 'Estadual' }
+};
+function histTipoPartida(p) {
+  const e = p.competicao_id ? COMP_NIVEL_CONF[p.competicao_id] : nivelConfrontoLabel(p.comp_sigla);
+  if (e === 'int' || p.competicao_id === 5 || (p.comp_sigla || '').toUpperCase() === 'CB') return 'top';
+  return e || null;
+}
+function histMarcador(t) {
+  if (!t) return '<span style="display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid var(--border)"></span>';
+  return `<span title="${HIST_TIPOS[t].nome}" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${HIST_TIPOS[t].cor}"></span>`;
+}
+const HIST_LEGENDA = Object.values(HIST_TIPOS).map(t => `<span style="display:inline-flex;align-items:center;gap:4px;margin-left:12px;font-size:12px;font-weight:400;color:var(--muted);text-transform:none;letter-spacing:0"><span style="width:10px;height:10px;border-radius:50%;background:${t.cor};display:inline-block"></span>${t.nome}</span>`).join('');
+
 function histResumo(lista, timeId) {
   const r = { j:0, v:0, e:0, d:0, gp:0, gc:0, pts:0 };
   lista.forEach(p => {
@@ -1251,6 +1269,53 @@ function histResumo(lista, timeId) {
     if (gP > gC) r.v++; else if (gP < gC) r.d++; else r.e++;
   });
   return r;
+}
+
+
+function histLinhasCamp() {
+  const pg = HIST.pag.camp, fmt = pts => `<span class="pts-badge ${pts<0?'neg':''}" style="font-size:12px">${pts>0?'+':''}${pts.toFixed(0)}</span>`;
+  return HIST.dados.camp.slice(pg * HIST_PP, (pg + 1) * HIST_PP).map(c => `<tr>
+            <td style="font-weight:600">${c.ano}</td><td>${c.comp}</td>
+            <td style="text-align:center">${c.j}</td>
+            <td style="text-align:center;color:var(--success)">${c.v}</td>
+            <td style="text-align:center;color:var(--muted)">${c.e}</td>
+            <td style="text-align:center;color:var(--danger)">${c.d}</td>
+            <td style="text-align:center">${c.gp}</td><td style="text-align:center">${c.gc}</td>
+            <td style="text-align:right">${fmt(c.pts)}</td>
+            <td style="text-align:right;color:var(--muted);font-size:12px">${c.j?(c.pts/c.j).toFixed(1):0}</td>
+          </tr>`).join('');
+}
+function histLinhasAdv() {
+  const pg = HIST.pag.adv, fmt = pts => `<span class="pts-badge ${pts<0?'neg':''}" style="font-size:12px">${pts>0?'+':''}${pts.toFixed(0)}</span>`;
+  return HIST.dados.adv.slice(pg * HIST_PP, (pg + 1) * HIST_PP).map(a => `<tr>
+            <td style="font-weight:600">${a.nome}</td>
+            <td style="text-align:center">${a.j}</td>
+            <td style="text-align:center;color:var(--success)">${a.v}</td>
+            <td style="text-align:center;color:var(--muted)">${a.e}</td>
+            <td style="text-align:center;color:var(--danger)">${a.d}</td>
+            <td style="text-align:center">${a.gp}</td><td style="text-align:center">${a.gc}</td>
+            <td style="text-align:right">${fmt(a.pts)}</td>
+            <td style="text-align:center;font-size:13px">${a.niveis.has('int') ? '✓' : ''}</td>
+            <td style="text-align:center;font-size:13px">${a.niveis.has('nac') ? '✓' : ''}</td>
+            <td style="text-align:center;font-size:13px">${a.niveis.has('reg') ? '✓' : ''}</td>
+            <td style="text-align:center;font-size:13px">${a.niveis.has('est') ? '✓' : ''}</td>
+          </tr>`).join('');
+}
+function histPager(k) {
+  const tot = HIST.dados[k].length, n = Math.max(1, Math.ceil(tot / HIST_PP)), pg = HIST.pag[k];
+  if (n <= 1) return '';
+  const btn = (l, d, off) => `<button class="btn btn-ghost" style="padding:3px 10px" ${off ? 'disabled' : ''} onclick="histPagina('${k}',${d})">${l}</button>`;
+  return `<div style="display:flex;gap:10px;align-items:center;justify-content:flex-end;margin-top:10px;font-size:12px;color:var(--muted)">
+    ${btn('«', -999, pg === 0)}${btn('‹', -1, pg === 0)}
+    <span>${pg * HIST_PP + 1}–${Math.min(tot, (pg + 1) * HIST_PP)} de ${tot} · pág. ${pg + 1}/${n}</span>
+    ${btn('›', 1, pg >= n - 1)}${btn('»', 999, pg >= n - 1)}</div>`;
+}
+function histPagina(k, d) {
+  const n = Math.max(1, Math.ceil(HIST.dados[k].length / HIST_PP));
+  HIST.pag[k] = Math.min(n - 1, Math.max(0, HIST.pag[k] + d));
+  const painel = document.getElementById('hist-pg-' + k).parentElement;
+  painel.querySelector('tbody').innerHTML = k === 'camp' ? histLinhasCamp() : histLinhasAdv();
+  document.getElementById('hist-pg-' + k).innerHTML = histPager(k);
 }
 
 function carregarHistorico() {
@@ -1373,13 +1438,14 @@ function carregarHistorico() {
     const pts = parseFloat(minha ? p.pts_casa : p.pts_fora) || 0;
     const res = gP > gC ? '✅' : gP < gC ? '❌' : '🟡';
     return `<tr title="${p.comp_nome} · ${p.ano}">
+      <td style="width:14px;padding-right:2px">${histMarcador(histTipoPartida(p))}</td>
       <td style="text-align:right;${minha?'font-weight:700;color:var(--accent)':'color:var(--muted)'}">${p.casa_nome}</td>
       <td class="score-cell">${p.gols_casa}×${p.gols_fora}</td>
       <td style="${!minha?'font-weight:700;color:var(--accent)':'color:var(--muted)'}">${p.fora_nome}</td>
       <td style="text-align:center">${res}</td>
       <td style="text-align:right">${fmtPts(pts)}</td></tr>`;
   };
-  const sep = ano => `<tr><td colspan="5" style="background:var(--surface2);color:var(--accent);font-weight:700;font-size:12px;letter-spacing:1px;text-align:center;padding:5px;border-top:2px solid var(--accent)">${ano}</td></tr>`;
+  const sep = ano => `<tr><td colspan="6" style="background:var(--surface2);color:var(--accent);font-weight:700;font-size:12px;letter-spacing:1px;text-align:center;padding:5px;border-top:2px solid var(--accent)">${ano}</td></tr>`;
   const anosUlt = new Set(ultimas.map(p => p.ano));
   const colHtml = col => {
     let ant = null, h = '';
@@ -1390,7 +1456,8 @@ function carregarHistorico() {
     return `<div style="overflow-x:auto"><table class="hist-mini"><tbody>${h}</tbody></table></div>`;
   };
 
-  const box30 = 'max-height:calc(31 * 33px);overflow-y:auto;';
+  HIST.dados = { camp: campanhas, adv: advs }; HIST.pag = { camp: 0, adv: 0 };
+  const box30 = '';
   const th = 'position:sticky;top:0;background:var(--surface2);z-index:1;';
   const painel = 'background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px;min-width:0;';
 
@@ -1413,18 +1480,10 @@ function carregarHistorico() {
             <th style="${th}text-align:center">GC</th><th style="${th}text-align:right">Pts</th>
             <th style="${th}text-align:right">Média</th>
           </tr></thead><tbody>
-          ${campanhas.map(c => `<tr>
-            <td style="font-weight:600">${c.ano}</td><td>${c.comp}</td>
-            <td style="text-align:center">${c.j}</td>
-            <td style="text-align:center;color:var(--success)">${c.v}</td>
-            <td style="text-align:center;color:var(--muted)">${c.e}</td>
-            <td style="text-align:center;color:var(--danger)">${c.d}</td>
-            <td style="text-align:center">${c.gp}</td><td style="text-align:center">${c.gc}</td>
-            <td style="text-align:right">${fmtPts(c.pts)}</td>
-            <td style="text-align:right;color:var(--muted);font-size:12px">${c.j?(c.pts/c.j).toFixed(1):0}</td>
-          </tr>`).join('')}
+          ${histLinhasCamp()}
           </tbody></table>
         </div>
+        <div id="hist-pg-camp" class="hist-pg">${histPager('camp')}</div>
       </div>
 
       <div style="${painel}">
@@ -1441,26 +1500,15 @@ function carregarHistorico() {
             <th style="${th}text-align:center" title="Regional">🗺️</th>
             <th style="${th}text-align:center" title="Estadual">📍</th>
           </tr></thead><tbody>
-          ${advs.map(a => `<tr>
-            <td style="font-weight:600">${a.nome}</td>
-            <td style="text-align:center">${a.j}</td>
-            <td style="text-align:center;color:var(--success)">${a.v}</td>
-            <td style="text-align:center;color:var(--muted)">${a.e}</td>
-            <td style="text-align:center;color:var(--danger)">${a.d}</td>
-            <td style="text-align:center">${a.gp}</td><td style="text-align:center">${a.gc}</td>
-            <td style="text-align:right">${fmtPts(a.pts)}</td>
-            <td style="text-align:center;font-size:13px">${a.niveis.has('int') ? '✓' : ''}</td>
-            <td style="text-align:center;font-size:13px">${a.niveis.has('nac') ? '✓' : ''}</td>
-            <td style="text-align:center;font-size:13px">${a.niveis.has('reg') ? '✓' : ''}</td>
-            <td style="text-align:center;font-size:13px">${a.niveis.has('est') ? '✓' : ''}</td>
-          </tr>`).join('')}
+          ${histLinhasAdv()}
           </tbody></table>
         </div>
+        <div id="hist-pg-adv" class="hist-pg">${histPager('adv')}</div>
       </div>
     </div>
 
     <div style="${painel}">
-      <p class="section-title" style="margin-bottom:12px">🕐 Últimas Partidas <span style="color:var(--muted);font-weight:400;font-size:12px">(${ultimas.length} de ${partidas.length})</span></p>
+      <p class="section-title" style="margin-bottom:12px">🕐 Últimas Partidas <span style="color:var(--muted);font-weight:400;font-size:12px">(${ultimas.length} de ${partidas.length})</span>${HIST_LEGENDA}</p>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:20px;align-items:start">
         ${colunas.map(colHtml).join('')}
       </div>
