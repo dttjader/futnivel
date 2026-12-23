@@ -123,6 +123,11 @@
   .pager{display:flex;gap:10px;align-items:center;justify-content:flex-end;margin-top:12px;font-size:13px;color:var(--muted);}
   .tag-id{display:inline-block;background:rgba(91,156,246,.15);color:var(--blue);border-radius:4px;padding:1px 6px;font-size:11px;margin-left:6px;}
   .tag-val{color:var(--green);font-size:12px;margin-left:4px;}
+  table.hist-tab{width:100%;border-collapse:collapse;font-size:13px;}
+  table.hist-tab th{padding:9px 8px;text-align:left;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);border-bottom:1px solid var(--border);white-space:nowrap;}
+  table.hist-tab td{padding:7px 8px;border-bottom:1px solid rgba(42,46,41,.5);height:33px;box-sizing:border-box;}
+  table.hist-mini{width:100%;border-collapse:collapse;font-size:12px;}
+  table.hist-mini td{padding:6px 6px;border-bottom:1px solid rgba(42,46,41,.5);}
 </style>
 </head>
 <body>
@@ -326,23 +331,29 @@
     </div>
     <div class="tab-panel active" data-group="analise" data-tab="hist">
     <!-- Filtros -->
-    <div style="display:flex;gap:12px;align-items:flex-end;margin-bottom:24px;flex-wrap:wrap;">
-      <div class="form-group" style="flex:2;min-width:200px">
-        <label>Time</label>
-        <select id="hist-time" style="width:100%" onchange="carregarHistorico()"></select>
-      </div>
-      <div class="form-group">
-        <label>Ano</label>
-        <select id="hist-ano" onchange="carregarHistorico()">
-          <option value="">Todos</option>
-        </select>
-      </div>
-      <div class="form-group">
-        <label>Competição</label>
-        <select id="hist-comp" onchange="carregarHistorico()">
-          <option value="">Todas</option>
-        </select>
-      </div>
+    <div style="display:flex;gap:12px;align-items:flex-end;margin-bottom:12px;flex-wrap:wrap;">
+      <div class="form-group" style="width:120px"><label>País</label>
+        <select id="hist-pais" onchange="histMudouPais()"></select></div>
+      <div class="form-group" style="width:90px"><label>UF</label>
+        <select id="hist-uf" onchange="histMudouUF()"><option value="">Todas</option></select></div>
+      <div class="form-group" style="width:220px"><label>Time</label>
+        <select id="hist-time" onchange="histMudouTime()"></select></div>
+      <button class="btn btn-ghost" onclick="histAleatorio()" title="Escolher um time aleatório da lista">🎲 Aleatório</button>
+      <div class="form-group" style="width:100px"><label>Ano</label>
+        <select id="hist-ano" onchange="carregarHistorico()"><option value="">Todos</option></select></div>
+      <div class="form-group" style="width:200px"><label>Competição</label>
+        <select id="hist-comp" onchange="carregarHistorico()"><option value="">Todas</option></select></div>
+      <label style="display:flex;gap:6px;align-items:center;font-size:13px;color:var(--muted);padding-bottom:10px;cursor:pointer">
+        <input type="checkbox" id="hist-sem-estr" onchange="carregarHistorico()"> Excluir jogos contra times de outros países</label>
+    </div>
+    <div style="display:flex;gap:12px;align-items:flex-end;margin-bottom:24px;flex-wrap:wrap;padding:10px 12px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius)">
+      <span style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:1px;color:var(--muted);padding-bottom:12px">Recorte dos cards</span>
+      <div class="form-group" style="width:150px"><label>Nível do adversário</label>
+        <select id="hist-f-nivel" onchange="carregarHistorico()"><option value="">Todos</option><option value="1">Nível 1</option><option value="2">Nível 2</option><option value="3">Nível 3</option><option value="4">Nível 4</option></select></div>
+      <div class="form-group" style="width:290px"><label>Tipo de campeonato</label>
+        <select id="hist-f-escopo" onchange="carregarHistorico()"><option value="">Todos</option><option value="loc">Somente estaduais/regionais</option><option value="nac">Somente nacionais/internacionais</option></select></div>
+      <label style="display:flex;gap:6px;align-items:center;font-size:13px;color:var(--muted);padding-bottom:10px;cursor:pointer">
+        <input type="checkbox" id="hist-f-estado" onchange="carregarHistorico()"> Somente contra times do mesmo estado</label>
     </div>
 
     <div id="hist-result"></div>
@@ -1134,28 +1145,73 @@ function carregarRanking() {
 // ═══════════════════════════════════════════════════════
 // HISTÓRICO DO TIME
 // ═══════════════════════════════════════════════════════
+const HIST = { iniciado: false };
+
+function histOpts(sel, itens, vazio, manter) {
+  const atual = manter ? sel.value : '';
+  sel.innerHTML = (vazio != null ? `<option value="">${vazio}</option>` : '') +
+    itens.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+  if (atual && itens.some(([v]) => String(v) === atual)) sel.value = atual;
+}
+
 function inicializarHistorico() {
-  // Popular select de times (só brasileiros)
-  const selTime = document.getElementById('hist-time');
-  if (!selTime) return;
-  const times = query('SELECT id, nome, pais FROM times ORDER BY nome');
-  selTime.innerHTML = times.map(t => `<option value="${t.id}">${t.nome}</option>`).join('');
+  const selPais = document.getElementById('hist-pais');
+  if (!selPais) return;
+  if (!HIST.iniciado || !selPais.options.length) {
+    const paises = query("SELECT DISTINCT COALESCE(pais,'Brasil') p FROM times ORDER BY p").map(r => r.p);
+    paises.sort((a, b) => (a === 'Brasil' ? -1 : b === 'Brasil' ? 1 : a.localeCompare(b)));
+    histOpts(selPais, paises.map(p => [p, p]), null, false);
+    selPais.value = paises.includes('Brasil') ? 'Brasil' : (paises[0] || '');
+    HIST.iniciado = true;
+    histFiltrarTimes(false);
+    carregarHistorico();
+  } else {
+    histFiltrarTimes(true);
+    carregarHistorico();
+  }
+}
 
-  // Popular anos disponíveis
-  const selAno = document.getElementById('hist-ano');
-  const anos = query('SELECT DISTINCT ano FROM partidas ORDER BY ano DESC');
-  selAno.innerHTML = '<option value="">Todos</option>' +
-    anos.map(a => `<option value="${a.ano}">${a.ano}</option>`).join('');
+// País/UF → lista de times
+function histFiltrarTimes(manter, resetUF) {
+  const pais = document.getElementById('hist-pais').value;
+  const selUF = document.getElementById('hist-uf');
+  const ufs = query("SELECT DISTINCT estado FROM times WHERE COALESCE(pais,'Brasil')=? AND estado IS NOT NULL AND estado<>'' ORDER BY estado", [pais]).map(r => r.estado);
+  selUF.disabled = !ufs.length;
+  histOpts(selUF, ufs.map(u => [u, u]), 'Todas', manter && !resetUF);
+  const uf = selUF.value;
+  const times = query("SELECT id,nome FROM times WHERE COALESCE(pais,'Brasil')=?" + (uf ? ' AND estado=?' : '') + ' ORDER BY nome', uf ? [pais, uf] : [pais]);
+  histOpts(document.getElementById('hist-time'), times.map(t => [t.id, t.nome]), '— selecione um time —', manter);
+}
 
-  // Popular competições
-  const selComp = document.getElementById('hist-comp');
-  const comps = query('SELECT id, nome FROM competicoes ORDER BY nome');
-  selComp.innerHTML = '<option value="">Todas</option>' +
-    comps.map(c => `<option value="${c.id}">${c.nome}</option>`).join('');
+function histMudouPais() { histFiltrarTimes(false, true); histMudouTime(); }
+function histMudouUF() { histFiltrarTimes(false); histMudouTime(); }
 
+function histAleatorio() {
+  const sel = document.getElementById('hist-time');
+  const ops = [...sel.options].filter(o => o.value);
+  if (!ops.length) return toast('Nenhum time nesta seleção.', true);
+  sel.value = ops[Math.floor(Math.random() * ops.length)].value;
+  histMudouTime();
+}
+
+// Ao trocar de time: anos e competições passam a listar só os do time
+function histMudouTime() {
+  document.getElementById('hist-ano').value = '';
+  document.getElementById('hist-comp').value = '';
+  histPreencherAnoComp();
   carregarHistorico();
 }
 
+function histPreencherAnoComp() {
+  const timeId = parseInt(document.getElementById('hist-time').value);
+  const selAno = document.getElementById('hist-ano'), selComp = document.getElementById('hist-comp');
+  if (!timeId) { histOpts(selAno, [], 'Todos', false); histOpts(selComp, [], 'Todas', false); return; }
+  const anos = query('SELECT DISTINCT ano FROM partidas WHERE time_casa_id=? OR time_fora_id=? ORDER BY ano DESC', [timeId, timeId]).map(r => [r.ano, r.ano]);
+  const comps = query(`SELECT DISTINCT p.competicao_id id, COALESCE(c.nome,p.comp_sigla,'—') nome FROM partidas p
+    LEFT JOIN competicoes c ON c.id=p.competicao_id WHERE (p.time_casa_id=? OR p.time_fora_id=?) AND p.competicao_id IS NOT NULL ORDER BY nome`, [timeId, timeId]).map(r => [r.id, r.nome]);
+  histOpts(selAno, anos, 'Todos', true);
+  histOpts(selComp, comps, 'Todas', true);
+}
 
 // Mapa competicao_id → nível de confronto para a tabela de adversários
 const COMP_NIVEL_CONF = {
@@ -1186,21 +1242,41 @@ function nivelConfrontoLabel(sigla) {
   return null;
 }
 
-function carregarHistorico() {
-  const timeId = parseInt(document.getElementById('hist-time')?.value);
-  if (!timeId) return;
-  const anoFiltro = document.getElementById('hist-ano')?.value || '';
-  const compFiltro = document.getElementById('hist-comp')?.value || '';
-  const nomeTime = query('SELECT nome FROM times WHERE id=?', [timeId])[0]?.nome || '';
+function histResumo(lista, timeId) {
+  const r = { j:0, v:0, e:0, d:0, gp:0, gc:0, pts:0 };
+  lista.forEach(p => {
+    const minha = p.time_casa_id === timeId;
+    const gP = minha ? p.gols_casa : p.gols_fora, gC = minha ? p.gols_fora : p.gols_casa;
+    r.j++; r.gp += gP; r.gc += gC; r.pts += parseFloat(minha ? p.pts_casa : p.pts_fora) || 0;
+    if (gP > gC) r.v++; else if (gP < gC) r.d++; else r.e++;
+  });
+  return r;
+}
 
-  // Query base: todas as partidas do time
+function carregarHistorico() {
+  const box = document.getElementById('hist-result');
+  const timeId = parseInt(document.getElementById('hist-time')?.value);
+  if (!timeId) {
+    box.innerHTML = `<div class="empty-state"><div class="icon">📋</div><p>Selecione um time (ou use 🎲 Aleatório) para ver o histórico.</p></div>`;
+    return;
+  }
+  const anoFiltro = document.getElementById('hist-ano').value;
+  const compFiltro = document.getElementById('hist-comp').value;
+  const semEstrangeiros = document.getElementById('hist-sem-estr').checked;
+  const fNivel = document.getElementById('hist-f-nivel').value;
+  const fEstado = document.getElementById('hist-f-estado').checked;
+  const fEscopo = document.getElementById('hist-f-escopo').value;
+
   let where = '(p.time_casa_id=? OR p.time_fora_id=?)';
   const params = [timeId, timeId];
   if (anoFiltro) { where += ' AND p.ano=?'; params.push(parseInt(anoFiltro)); }
   if (compFiltro) { where += ' AND p.competicao_id=?'; params.push(parseInt(compFiltro)); }
 
-  const partidas = query(`
+  const meuTime = query('SELECT nome, estado FROM times WHERE id=?', [timeId])[0] || {};
+  let partidas = query(`
     SELECT p.*, tc.nome AS casa_nome, tf.nome AS fora_nome,
+           COALESCE(tc.pais,'Brasil') AS casa_pais, COALESCE(tf.pais,'Brasil') AS fora_pais,
+           tc.estado AS casa_uf, tf.estado AS fora_uf,
            COALESCE(c.nome, p.comp_sigla, '—') AS comp_nome
     FROM partidas p
     JOIN times tc ON tc.id=p.time_casa_id
@@ -1210,181 +1286,183 @@ function carregarHistorico() {
     ORDER BY p.ano DESC, p.competicao_id, p.id
   `, params);
 
+  const advDe = p => p.time_casa_id === timeId
+    ? { id: p.time_fora_id, nome: p.fora_nome, pais: p.fora_pais, uf: p.fora_uf, nivel: p.nivel_fora }
+    : { id: p.time_casa_id, nome: p.casa_nome, pais: p.casa_pais, uf: p.casa_uf, nivel: p.nivel_casa };
+  const meuPais = (partidas[0] ? (partidas[0].time_casa_id === timeId ? partidas[0].casa_pais : partidas[0].fora_pais) : 'Brasil');
+  if (semEstrangeiros) partidas = partidas.filter(p => advDe(p).pais === meuPais);
+
   if (!partidas.length) {
-    document.getElementById('hist-result').innerHTML =
-      `<div class="empty-state"><div class="icon">📋</div><p>Nenhuma partida encontrada.</p></div>`;
+    box.innerHTML = `<div class="empty-state"><div class="icon">📋</div><p>Nenhuma partida encontrada.</p></div>`;
     return;
   }
 
-  // ── Totais gerais ──────────────────────────────────────
-  let totJ=0, totV=0, totE=0, totD=0, totGP=0, totGC=0, totPts=0;
-  partidas.forEach(p => {
-    const minha = p.time_casa_id === timeId;
-    const gP = minha ? p.gols_casa : p.gols_fora;
-    const gC = minha ? p.gols_fora : p.gols_casa;
-    const pts = parseFloat(minha ? p.pts_casa : p.pts_fora) || 0;
-    totJ++; totGP+=gP; totGC+=gC; totPts+=pts;
-    if (gP>gC) totV++; else if (gP<gC) totD++; else totE++;
-  });
+  // ── Cards (com variantes de recorte) ──────────────────
+  const escopoDe = p => p.competicao_id ? COMP_NIVEL_CONF[p.competicao_id] : nivelConfrontoLabel(p.comp_sigla);
+  let base = partidas;
+  const recortes = [];
+  if (fNivel) { base = base.filter(p => String(advDe(p).nivel) === fNivel); recortes.push(`contra times nível ${fNivel}`); }
+  if (fEstado) { base = base.filter(p => meuTime.estado && advDe(p).uf === meuTime.estado); recortes.push(`só contra times de ${meuTime.estado || 'mesmo estado'}`); }
+  if (fEscopo === 'loc') { base = base.filter(p => ['est','reg'].includes(escopoDe(p))); recortes.push('campeonatos estaduais/regionais'); }
+  if (fEscopo === 'nac') { base = base.filter(p => ['nac','int'].includes(escopoDe(p))); recortes.push('campeonatos nacionais/internacionais'); }
+
+  const pct = (n, t) => t ? (n / t * 100).toFixed(0) + '%' : '—';
+  const fmtPts = pts => `<span class="pts-badge ${pts<0?'neg':''}" style="font-size:12px">${pts>0?'+':''}${pts.toFixed(0)}</span>`;
+  const T = histResumo(base, timeId);
+  const sg = T.gp - T.gc;
+  const card = (l, v, cor, sub) => `
+    <div style="background:var(--bg);border-radius:8px;padding:12px 8px">
+      <div style="font-size:20px;font-weight:700;color:${cor||'var(--text)'}">${v}</div>
+      ${sub ? `<div style="font-size:12px;font-weight:600;color:${cor||'var(--muted)'};opacity:.85">${sub}</div>` : ''}
+      <div style="font-size:11px;color:var(--muted);margin-top:2px">${l}</div>
+    </div>`;
+  const cards = T.j ? [
+    card('Jogos', T.j),
+    card('Vitórias', T.v, 'var(--success)', pct(T.v, T.j)),
+    card('Empates', T.e, 'var(--muted)', pct(T.e, T.j)),
+    card('Derrotas', T.d, 'var(--danger)', pct(T.d, T.j)),
+    card('Gols Pró', T.gp),
+    card('Gols Contra', T.gc),
+    card('Saldo de Gols', (sg > 0 ? '+' : '') + sg, sg > 0 ? 'var(--success)' : sg < 0 ? 'var(--danger)' : 'var(--muted)', T.j ? ((T.gp - T.gc) / T.j >= 0 ? '+' : '') + ((T.gp - T.gc) / T.j).toFixed(2) + '/jogo' : ''),
+    card('Pontos', T.pts.toFixed(0), T.pts >= 0 ? 'var(--accent)' : 'var(--danger)'),
+    card('Média/J', (T.pts / T.j).toFixed(1))
+  ].join('') : `<div style="grid-column:1/-1;color:var(--muted);padding:12px">Nenhuma partida neste recorte.</div>`;
+
+  const sub = (rot, lista) => {
+    const s = histResumo(lista, timeId); const d = s.gp - s.gc;
+    if (!s.j) return `<div style="padding:6px 0;color:var(--muted);font-size:13px">${rot}: sem jogos</div>`;
+    return `<div style="display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;padding:7px 0;font-size:13px;border-top:1px solid var(--border)">
+      <b style="min-width:140px">${rot}</b>
+      <span>${s.j} jogos</span>
+      <span style="color:var(--success)">${s.v}V (${pct(s.v, s.j)})</span>
+      <span style="color:var(--muted)">${s.e}E (${pct(s.e, s.j)})</span>
+      <span style="color:var(--danger)">${s.d}D (${pct(s.d, s.j)})</span>
+      <span>GP ${s.gp} · GC ${s.gc} · SG <b style="color:${d>0?'var(--success)':d<0?'var(--danger)':'var(--muted)'}">${d>0?'+':''}${d}</b></span>
+      <span>${fmtPts(s.pts)} <span style="color:var(--muted);font-size:12px">${(s.pts/s.j).toFixed(1)}/jogo</span></span>
+    </div>`;
+  };
+  const mand = base.filter(p => p.time_casa_id === timeId), visit = base.filter(p => p.time_fora_id === timeId);
 
   // ── Campanhas por ano × competição ────────────────────
   const campanhasMap = {};
   partidas.forEach(p => {
     const key = `${p.ano}||${p.comp_nome}`;
-    if (!campanhasMap[key]) campanhasMap[key] = { ano: p.ano, comp: p.comp_nome, j:0,v:0,e:0,d:0,gp:0,gc:0,pts:0 };
-    const s = campanhasMap[key];
-    const minha = p.time_casa_id === timeId;
-    const gP = minha ? p.gols_casa : p.gols_fora;
-    const gC = minha ? p.gols_fora : p.gols_casa;
-    s.j++; s.gp+=gP; s.gc+=gC; s.pts += parseFloat(minha?p.pts_casa:p.pts_fora)||0;
-    if(gP>gC) s.v++; else if(gP<gC) s.d++; else s.e++;
+    if (!campanhasMap[key]) campanhasMap[key] = { ano: p.ano, comp: p.comp_nome, ps: [] };
+    campanhasMap[key].ps.push(p);
   });
-  const campanhas = Object.values(campanhasMap).sort((a,b)=> b.ano-a.ano || a.comp.localeCompare(b.comp));
+  const campanhas = Object.values(campanhasMap).map(c => ({ ...c, ...histResumo(c.ps, timeId) }))
+    .sort((a, b) => b.ano - a.ano || a.comp.localeCompare(b.comp));
 
   // ── Adversários ────────────────────────────────────────
   const advsMap = {};
   partidas.forEach(p => {
-    const advId = p.time_casa_id === timeId ? p.time_fora_id : p.time_casa_id;
-    const advNome = p.time_casa_id === timeId ? p.fora_nome : p.casa_nome;
-    if (!advsMap[advId]) advsMap[advId] = { nome: advNome, j:0,v:0,e:0,d:0,gp:0,gc:0,pts:0, niveis: new Set() };
-    const s = advsMap[advId];
-    const minha = p.time_casa_id === timeId;
-    const gP = minha ? p.gols_casa : p.gols_fora;
-    const gC = minha ? p.gols_fora : p.gols_casa;
-    s.j++; s.gp+=gP; s.gc+=gC; s.pts += parseFloat(minha?p.pts_casa:p.pts_fora)||0;
-    if(gP>gC) s.v++; else if(gP<gC) s.d++; else s.e++;
-    // Nível de confronto
-    const nc = p.competicao_id ? COMP_NIVEL_CONF[p.competicao_id] : nivelConfrontoLabel(p.comp_sigla);
-    if (nc) s.niveis.add(nc);
+    const a = advDe(p);
+    if (!advsMap[a.id]) advsMap[a.id] = { nome: a.nome, ps: [], niveis: new Set() };
+    advsMap[a.id].ps.push(p);
+    const nc = escopoDe(p); if (nc) advsMap[a.id].niveis.add(nc);
   });
-  const advs = Object.values(advsMap).sort((a,b)=> b.j-a.j || b.pts-a.pts);
+  const advs = Object.values(advsMap).map(a => ({ ...a, ...histResumo(a.ps, timeId) }))
+    .sort((x, y) => y.j - x.j || y.pts - x.pts);
 
-  // ── Últimas partidas ───────────────────────────────────
-  const ultimas = [...partidas].slice(0,30);
+  // ── Últimas partidas: 3 colunas × 25 ──────────────────
+  const ultimas = partidas.slice(0, 75);
+  const colunas = [0, 1, 2].map(i => ultimas.slice(i * 25, i * 25 + 25)).filter(c => c.length);
+  const linhaPartida = p => {
+    const minha = p.time_casa_id === timeId;
+    const gP = minha ? p.gols_casa : p.gols_fora, gC = minha ? p.gols_fora : p.gols_casa;
+    const pts = parseFloat(minha ? p.pts_casa : p.pts_fora) || 0;
+    const res = gP > gC ? '✅' : gP < gC ? '❌' : '🟡';
+    return `<tr title="${p.comp_nome} · ${p.ano}">
+      <td style="text-align:right;${minha?'font-weight:700;color:var(--accent)':'color:var(--muted)'}">${p.casa_nome}</td>
+      <td class="score-cell">${p.gols_casa}×${p.gols_fora}</td>
+      <td style="${!minha?'font-weight:700;color:var(--accent)':'color:var(--muted)'}">${p.fora_nome}</td>
+      <td style="text-align:center">${res}</td>
+      <td style="text-align:right">${fmtPts(pts)}</td></tr>`;
+  };
+  const sep = ano => `<tr><td colspan="5" style="background:var(--surface2);color:var(--accent);font-weight:700;font-size:12px;letter-spacing:1px;text-align:center;padding:5px;border-top:2px solid var(--accent)">${ano}</td></tr>`;
+  const anosUlt = new Set(ultimas.map(p => p.ano));
+  const colHtml = col => {
+    let ant = null, h = '';
+    col.forEach(p => {
+      if (anosUlt.size > 1 && p.ano !== ant) h += sep(p.ano);
+      ant = p.ano; h += linhaPartida(p);
+    });
+    return `<div style="overflow-x:auto"><table class="hist-mini"><tbody>${h}</tbody></table></div>`;
+  };
 
-  // ── Render ─────────────────────────────────────────────
-  const pct = (n,t) => t ? Math.round(n/t*100) : 0;
-  const fmtPts = pts => `<span class="pts-badge ${pts<0?'neg':''}" style="font-size:12px">${pts>0?'+':''}${pts.toFixed(0)}</span>`;
+  const box30 = 'max-height:calc(31 * 33px);overflow-y:auto;';
+  const th = 'position:sticky;top:0;background:var(--surface2);z-index:1;';
+  const painel = 'background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px;min-width:0;';
 
-  document.getElementById('hist-result').innerHTML = `
+  box.innerHTML = `
+    <div style="${painel}margin-bottom:20px;">
+      ${recortes.length ? `<div style="font-size:12px;color:var(--accent);margin-bottom:10px">Cards filtrados: ${recortes.join(' · ')} (${base.length} de ${partidas.length} jogos)</div>` : ''}
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:10px;text-align:center;margin-bottom:12px">${cards}</div>
+      ${sub('🏠 Como mandante', mand)}
+      ${sub('✈️ Como visitante', visit)}
+    </div>
 
-    <!-- Cabeçalho do time -->
-    <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin-bottom:20px;">
-      <div style="font-size:22px;font-weight:700;margin-bottom:16px">${nomeTime}</div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px;text-align:center;">
-        ${[
-          ['Jogos', totJ],
-          ['Vitórias', totV, 'var(--success)'],
-          ['Empates', totE, 'var(--muted)'],
-          ['Derrotas', totD, 'var(--danger)'],
-          ['Gols Pró', totGP],
-          ['Gols Con', totGC],
-          ['Pontos', totPts.toFixed(0), totPts>=0?'var(--accent)':'var(--danger)'],
-          ['Média/J', totJ?(totPts/totJ).toFixed(1):0],
-          ['% V', pct(totV,totJ)+'%', 'var(--success)']
-        ].map(([l,v,cor]) => `
-          <div style="background:var(--bg);border-radius:8px;padding:12px 8px">
-            <div style="font-size:20px;font-weight:700;color:${cor||'var(--text)'}">${v}</div>
-            <div style="font-size:11px;color:var(--muted);margin-top:2px">${l}</div>
-          </div>`).join('')}
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(480px,1fr));gap:20px;margin-bottom:20px;align-items:start">
+      <div style="${painel}">
+        <p class="section-title" style="margin-bottom:12px">📅 Campanhas por Ano e Competição <span style="color:var(--muted);font-weight:400;font-size:12px">(${campanhas.length})</span></p>
+        <div style="${box30}">
+          <table class="hist-tab"><thead><tr>
+            <th style="${th}">Ano</th><th style="${th}">Competição</th><th style="${th}text-align:center">J</th>
+            <th style="${th}text-align:center">V</th><th style="${th}text-align:center">E</th>
+            <th style="${th}text-align:center">D</th><th style="${th}text-align:center">GP</th>
+            <th style="${th}text-align:center">GC</th><th style="${th}text-align:right">Pts</th>
+            <th style="${th}text-align:right">Média</th>
+          </tr></thead><tbody>
+          ${campanhas.map(c => `<tr>
+            <td style="font-weight:600">${c.ano}</td><td>${c.comp}</td>
+            <td style="text-align:center">${c.j}</td>
+            <td style="text-align:center;color:var(--success)">${c.v}</td>
+            <td style="text-align:center;color:var(--muted)">${c.e}</td>
+            <td style="text-align:center;color:var(--danger)">${c.d}</td>
+            <td style="text-align:center">${c.gp}</td><td style="text-align:center">${c.gc}</td>
+            <td style="text-align:right">${fmtPts(c.pts)}</td>
+            <td style="text-align:right;color:var(--muted);font-size:12px">${c.j?(c.pts/c.j).toFixed(1):0}</td>
+          </tr>`).join('')}
+          </tbody></table>
+        </div>
+      </div>
+
+      <div style="${painel}">
+        <p class="section-title" style="margin-bottom:12px">🆚 Confrontos por Adversário <span style="color:var(--muted);font-weight:400;font-size:12px">(${advs.length})</span></p>
+        <div style="${box30}">
+          <table class="hist-tab"><thead><tr>
+            <th style="${th}">Adversário</th>
+            <th style="${th}text-align:center">J</th><th style="${th}text-align:center">V</th>
+            <th style="${th}text-align:center">E</th><th style="${th}text-align:center">D</th>
+            <th style="${th}text-align:center">GP</th><th style="${th}text-align:center">GC</th>
+            <th style="${th}text-align:right">Pts</th>
+            <th style="${th}text-align:center" title="Internacional">🌎</th>
+            <th style="${th}text-align:center" title="Nacional">🇧🇷</th>
+            <th style="${th}text-align:center" title="Regional">🗺️</th>
+            <th style="${th}text-align:center" title="Estadual">📍</th>
+          </tr></thead><tbody>
+          ${advs.map(a => `<tr>
+            <td style="font-weight:600">${a.nome}</td>
+            <td style="text-align:center">${a.j}</td>
+            <td style="text-align:center;color:var(--success)">${a.v}</td>
+            <td style="text-align:center;color:var(--muted)">${a.e}</td>
+            <td style="text-align:center;color:var(--danger)">${a.d}</td>
+            <td style="text-align:center">${a.gp}</td><td style="text-align:center">${a.gc}</td>
+            <td style="text-align:right">${fmtPts(a.pts)}</td>
+            <td style="text-align:center;font-size:13px">${a.niveis.has('int') ? '✓' : ''}</td>
+            <td style="text-align:center;font-size:13px">${a.niveis.has('nac') ? '✓' : ''}</td>
+            <td style="text-align:center;font-size:13px">${a.niveis.has('reg') ? '✓' : ''}</td>
+            <td style="text-align:center;font-size:13px">${a.niveis.has('est') ? '✓' : ''}</td>
+          </tr>`).join('')}
+          </tbody></table>
+        </div>
       </div>
     </div>
 
-    <!-- Campanhas por ano/competição -->
-    <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin-bottom:20px;">
-      <p class="section-title" style="margin-bottom:12px">📅 Campanhas por Ano e Competição</p>
-      <div style="overflow-x:auto">
-        <table><thead><tr>
-          <th>Ano</th><th>Competição</th><th style="text-align:center">J</th>
-          <th style="text-align:center">V</th><th style="text-align:center">E</th>
-          <th style="text-align:center">D</th><th style="text-align:center">GP</th>
-          <th style="text-align:center">GC</th><th style="text-align:right">Pts</th>
-          <th style="text-align:right">Média</th>
-        </tr></thead><tbody>
-        ${campanhas.map(c => `<tr>
-          <td style="font-weight:600">${c.ano}</td>
-          <td>${c.comp}</td>
-          <td style="text-align:center">${c.j}</td>
-          <td style="text-align:center;color:var(--success)">${c.v}</td>
-          <td style="text-align:center;color:var(--muted)">${c.e}</td>
-          <td style="text-align:center;color:var(--danger)">${c.d}</td>
-          <td style="text-align:center">${c.gp}</td>
-          <td style="text-align:center">${c.gc}</td>
-          <td style="text-align:right">${fmtPts(c.pts)}</td>
-          <td style="text-align:right;color:var(--muted);font-size:12px">${c.j?(c.pts/c.j).toFixed(1):0}</td>
-        </tr>`).join('')}
-        </tbody></table>
-      </div>
-    </div>
-
-    <!-- Adversários -->
-    <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin-bottom:20px;">
-      <p class="section-title" style="margin-bottom:12px">🆚 Confrontos por Adversário</p>
-      <div style="overflow-x:auto">
-        <table><thead><tr>
-          <th>Adversário</th>
-          <th style="text-align:center">J</th>
-          <th style="text-align:center">V</th>
-          <th style="text-align:center">E</th>
-          <th style="text-align:center">D</th>
-          <th style="text-align:center">GP</th>
-          <th style="text-align:center">GC</th>
-          <th style="text-align:right">Pts</th>
-          <th style="text-align:center" title="Internacional">🌎</th>
-          <th style="text-align:center" title="Nacional">🇧🇷</th>
-          <th style="text-align:center" title="Regional">🗺️</th>
-          <th style="text-align:center" title="Estadual">📍</th>
-        </tr></thead><tbody>
-        ${advs.map(a => `<tr>
-          <td style="font-weight:600">${a.nome}</td>
-          <td style="text-align:center">${a.j}</td>
-          <td style="text-align:center;color:var(--success)">${a.v}</td>
-          <td style="text-align:center;color:var(--muted)">${a.e}</td>
-          <td style="text-align:center;color:var(--danger)">${a.d}</td>
-          <td style="text-align:center">${a.gp}</td>
-          <td style="text-align:center">${a.gc}</td>
-          <td style="text-align:right">${fmtPts(a.pts)}</td>
-          <td style="text-align:center;font-size:13px">${a.niveis.has('int') ? '✓' : ''}</td>
-          <td style="text-align:center;font-size:13px">${a.niveis.has('nac') ? '✓' : ''}</td>
-          <td style="text-align:center;font-size:13px">${a.niveis.has('reg') ? '✓' : ''}</td>
-          <td style="text-align:center;font-size:13px">${a.niveis.has('est') ? '✓' : ''}</td>
-        </tr>`).join('')}
-        </tbody></table>
-      </div>
-    </div>
-
-    <!-- Últimas partidas -->
-    <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px;">
-      <p class="section-title" style="margin-bottom:12px">🕐 Últimas Partidas (até 30)</p>
-      <div style="overflow-x:auto">
-        <table><thead><tr>
-          <th>Ano</th><th>Competição</th>
-          <th style="text-align:right">Casa</th>
-          <th style="text-align:center">Placar</th>
-          <th>Fora</th>
-          <th style="text-align:center">Res</th>
-          <th style="text-align:right">Pts</th>
-        </tr></thead><tbody>
-        ${ultimas.map(p => {
-          const minha = p.time_casa_id === timeId;
-          const gP = minha ? p.gols_casa : p.gols_fora;
-          const gC = minha ? p.gols_fora : p.gols_casa;
-          const pts = parseFloat(minha ? p.pts_casa : p.pts_fora) || 0;
-          const res = gP>gC ? '✅' : gP<gC ? '❌' : '🟡';
-          const destaque = minha
-            ? `style="font-weight:700;color:var(--accent)"`
-            : `style="color:var(--muted)"`;
-          return `<tr>
-            <td style="color:var(--muted);font-size:12px">${p.ano}</td>
-            <td style="font-size:12px;color:var(--muted)">${p.comp_nome}</td>
-            <td style="text-align:right" ${minha?'style="font-weight:700"':''}>${p.casa_nome}</td>
-            <td class="score-cell">${p.gols_casa}×${p.gols_fora}</td>
-            <td ${!minha?'style="font-weight:700"':''}>${p.fora_nome}</td>
-            <td style="text-align:center">${res}</td>
-            <td style="text-align:right">${fmtPts(pts)}</td>
-          </tr>`;
-        }).join('')}
-        </tbody></table>
+    <div style="${painel}">
+      <p class="section-title" style="margin-bottom:12px">🕐 Últimas Partidas <span style="color:var(--muted);font-weight:400;font-size:12px">(${ultimas.length} de ${partidas.length})</span></p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:20px;align-items:start">
+        ${colunas.map(colHtml).join('')}
       </div>
     </div>
   `;
