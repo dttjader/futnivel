@@ -144,6 +144,7 @@
     <a onclick="showPage('analise')" data-page="analise"><span class="icon">⚔️</span><span>Times</span></a>
     <div class="nav-sec"><span>Cadastros</span></div>
     <a onclick="showPage('times')" data-page="times"><span class="icon">👥</span><span>Times e Nomes</span></a>
+    <a onclick="showPage('competicoes')" data-page="competicoes"><span class="icon">🏆</span><span>Competições</span></a>
     <div class="nav-sec"><span>Config</span></div>
     <a onclick="showPage('config')" data-page="config"><span class="icon">⚙️</span><span>Pontuação</span></a>
     <a onclick="showPage('backup')" data-page="backup"><span class="icon">💾</span><span>Backup</span></a>
@@ -368,6 +369,20 @@
     </div>
   </div>
 
+  <!-- COMPETIÇÕES -->
+  <div class="page" id="page-competicoes">
+    <div class="page-header">
+      <div><h2>Competições</h2><p>Cadastro das competições (nome, tipo, país e multiplicador de pontos)</p></div>
+      <button class="btn btn-primary" onclick="abrirFormComp()">➕ Nova competição</button>
+    </div>
+    <div style="display:flex;gap:12px;align-items:flex-end;margin-bottom:16px;flex-wrap:wrap">
+      <div class="form-group" style="width:260px"><label>Buscar</label><input type="text" id="cp-busca" oninput="carregarCompetencias()" placeholder="nome da competição"></div>
+      <div class="form-group" style="width:180px"><label>Tipo</label>
+        <select id="cp-filtro-tipo" onchange="carregarCompetencias()"><option value="">Todos</option><option value="nacional">Nacional</option><option value="estadual">Estadual</option><option value="continental">Continental</option><option value="mundial">Mundial</option><option value="amistoso">Amistoso</option></select></div>
+    </div>
+    <div class="table-wrap" id="comp-table"></div>
+  </div>
+
   <!-- TIMES -->
   <div class="page" id="page-times">
     <div class="page-header">
@@ -434,6 +449,7 @@
           <select id="t-pais"><option>Brasil</option><option>Argentina</option><option>Uruguai</option><option>Colômbia</option><option>Chile</option><option>Outro</option></select>
         </div>
         <div class="form-group"><label>Estado</label><input type="text" id="t-estado"></div>
+        <div class="form-group"><label>Cidade (opcional)</label><input type="text" id="t-cidade"></div>
       </div>
       <div class="divider"></div>
       <p class="section-title">Nível no Ano</p>
@@ -680,6 +696,8 @@ async function initSQLite() {
         // Migração: limpar estado de times internacionais (país != 'Brasil')
         DB.run("UPDATE times SET estado=NULL WHERE pais != 'Brasil' AND estado IS NOT NULL");
         DB.run("CREATE TABLE IF NOT EXISTS times_nomes (id INTEGER PRIMARY KEY AUTOINCREMENT, time_id INTEGER NOT NULL REFERENCES times(id), nome TEXT NOT NULL, ano_inicio INTEGER, ano_fim INTEGER, fontes TEXT, observacoes TEXT)");
+        try { DB.run("ALTER TABLE times ADD COLUMN cidade TEXT"); } catch(e) {}
+        try { DB.run("ALTER TABLE times_nomes ADD COLUMN cidade TEXT"); } catch(e) {}
         // Migração: aliases antigos viram nomes (sem período) e a tabela antiga é descartada
         try {
           DB.run("INSERT INTO times_nomes (time_id,nome) SELECT a.time_id, a.alias FROM times_alias a WHERE NOT EXISTS (SELECT 1 FROM times_nomes n WHERE n.time_id=a.time_id AND n.nome=a.alias)");
@@ -789,11 +807,11 @@ function saveDB() {
 
 function applySchema() {
   DB.run(`
-    CREATE TABLE IF NOT EXISTS times (id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT NOT NULL UNIQUE, nome_curto TEXT, pais TEXT DEFAULT 'Brasil', estado TEXT);
+    CREATE TABLE IF NOT EXISTS times (id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT NOT NULL UNIQUE, nome_curto TEXT, pais TEXT DEFAULT 'Brasil', estado TEXT, cidade TEXT);
     CREATE TABLE IF NOT EXISTS times_nivel (id INTEGER PRIMARY KEY AUTOINCREMENT, time_id INTEGER NOT NULL REFERENCES times(id), ano INTEGER NOT NULL, nivel INTEGER NOT NULL, divisao TEXT, UNIQUE(time_id,ano));
     CREATE TABLE IF NOT EXISTS competicoes (id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT NOT NULL, tipo TEXT NOT NULL, pais TEXT, multiplicador REAL NOT NULL DEFAULT 1.0);
     CREATE TABLE IF NOT EXISTS partidas (id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL, ano INTEGER NOT NULL, competicao_id INTEGER REFERENCES competicoes(id), comp_sigla TEXT, fase TEXT, time_casa_id INTEGER NOT NULL REFERENCES times(id), time_fora_id INTEGER NOT NULL REFERENCES times(id), gols_casa INTEGER NOT NULL, gols_fora INTEGER NOT NULL, nivel_casa INTEGER, nivel_fora INTEGER, pts_casa REAL, pts_fora REAL, observacoes TEXT, desempate TEXT NOT NULL DEFAULT '', mando TEXT NOT NULL DEFAULT 'normal', gols_pen_casa INTEGER, gols_pen_fora INTEGER, fontes TEXT, validada INTEGER NOT NULL DEFAULT 0);
-    CREATE TABLE IF NOT EXISTS times_nomes (id INTEGER PRIMARY KEY AUTOINCREMENT, time_id INTEGER NOT NULL REFERENCES times(id), nome TEXT NOT NULL, ano_inicio INTEGER, ano_fim INTEGER, fontes TEXT, observacoes TEXT);
+    CREATE TABLE IF NOT EXISTS times_nomes (id INTEGER PRIMARY KEY AUTOINCREMENT, time_id INTEGER NOT NULL REFERENCES times(id), nome TEXT NOT NULL, ano_inicio INTEGER, ano_fim INTEGER, cidade TEXT, fontes TEXT, observacoes TEXT);
     CREATE TABLE IF NOT EXISTS config_pontuacao (id INTEGER PRIMARY KEY AUTOINCREMENT, chave TEXT NOT NULL UNIQUE, valor REAL NOT NULL, descricao TEXT);
     INSERT OR IGNORE INTO config_pontuacao (chave, valor, descricao) VALUES
       ('pts_vitoria_base',100,'Pontos base por vitória (mesmo nível)'),
@@ -899,7 +917,9 @@ function sincronizarNiveisPartidas(escopo, opts) {
   opts = opts || {};
   const cfg = getCfg();
   let where = '', args = [];
-  if (escopo && escopo.timeId) {
+  if (escopo && escopo.compId) {
+    where = 'WHERE p.competicao_id=?'; args = [escopo.compId];
+  } else if (escopo && escopo.timeId) {
     where = 'WHERE (p.time_casa_id=? OR p.time_fora_id=?)' + (escopo.ano ? ' AND p.ano=?' : '');
     args = escopo.ano ? [escopo.timeId, escopo.timeId, escopo.ano] : [escopo.timeId, escopo.timeId];
   }
@@ -976,7 +996,7 @@ function refreshAll() {
   COMPS = query("SELECT * FROM competicoes ORDER BY multiplicador DESC");
   populateSelects();
   carregarDashboard(); carregarRanking(); carregarPartidas();
-  carregarTimes(); carregarConfig();
+  carregarTimes(); carregarConfig(); carregarCompetencias();
 }
 
 function populateSelects() {
@@ -1231,6 +1251,12 @@ for (let i = 9; i <= 38; i++) {
 // Amistoso → sem nível de confronto (ignorar)
 COMP_NIVEL_CONF[36] = null;
 
+const TIPO_ESCOPO = { estadual: 'est', continental: 'int', mundial: 'int', nacional: 'nac', amistoso: null };
+function escopoComp(id) {
+  if (Object.prototype.hasOwnProperty.call(COMP_NIVEL_CONF, id)) return COMP_NIVEL_CONF[id];
+  const c = (typeof COMPS !== 'undefined' ? COMPS : []).find(x => x.id == id);
+  return c ? (TIPO_ESCOPO[c.tipo] ?? null) : null;
+}
 function nivelConfrontoLabel(sigla) {
   // Fallback por comp_sigla quando competicao_id é null
   if (!sigla) return null;
@@ -1250,7 +1276,7 @@ const HIST_TIPOS = {
   est: { cor: '#8ccbff', nome: 'Estadual' }
 };
 function histTipoPartida(p) {
-  const e = p.competicao_id ? COMP_NIVEL_CONF[p.competicao_id] : nivelConfrontoLabel(p.comp_sigla);
+  const e = p.competicao_id ? escopoComp(p.competicao_id) : nivelConfrontoLabel(p.comp_sigla);
   if (e === 'int' || p.competicao_id === 5 || (p.comp_sigla || '').toUpperCase() === 'CB') return 'top';
   return e || null;
 }
@@ -1363,7 +1389,7 @@ function carregarHistorico() {
   }
 
   // ── Cards (com variantes de recorte) ──────────────────
-  const escopoDe = p => p.competicao_id ? COMP_NIVEL_CONF[p.competicao_id] : nivelConfrontoLabel(p.comp_sigla);
+  const escopoDe = p => p.competicao_id ? escopoComp(p.competicao_id) : nivelConfrontoLabel(p.comp_sigla);
   let base = partidas;
   const recortes = [];
   if (fNivel) { base = base.filter(p => String(advDe(p).nivel) === fNivel); recortes.push(`contra times nível ${fNivel}`); }
@@ -1546,7 +1572,7 @@ function carregarH2H() {
 
   const porNivel = { int:[], nac:[], reg:[], est:[] };
   partidas.forEach(p => {
-    const nc = p.competicao_id ? COMP_NIVEL_CONF[p.competicao_id] : nivelConfrontoLabel(p.comp_sigla);
+    const nc = p.competicao_id ? escopoComp(p.competicao_id) : nivelConfrontoLabel(p.comp_sigla);
     if (nc && porNivel[nc]) porNivel[nc].push(p);
   });
 
@@ -1677,7 +1703,7 @@ const sqlNomeAno = (tcol, acol, fb) => `COALESCE((SELECT n.nome FROM times_nomes
 
 // ── validação / plano de alteração (não grava nada) ──
 function nmPlano(d) {
-  const P = { erro: null, avisos: [], fechar: [], criarAnterior: null, setAtual: false };
+  const P = { erro: null, avisos: [], fechar: [], criarAnterior: null, setAtual: false, setCidade: false };
   const nome = (d.nome || '').trim();
   if (!d.time_id) { P.erro = 'Escolha o time.'; return P; }
   if (!nome) { P.erro = 'Informe o nome.'; return P; }
@@ -1714,6 +1740,10 @@ function nmPlano(d) {
   // novo nome ATUAL
   if (aberto && d.ini != null && d.ini >= maxIni) {
     P.setAtual = true;
+    if (d.cidade && !d.id && d.cidade !== (time.cidade || null)) {
+      P.setCidade = true;
+      P.avisos.push(time.cidade ? `A cidade atual do time passa de "${time.cidade}" para "${d.cidade}"; o período anterior guarda "${time.cidade}".` : `"${d.cidade}" passa a ser a cidade atual do time.`);
+    }
     if (time.nome !== nome) {
       const jaTemLinha = outros.some(r => r.nome === time.nome && r.ano_inicio == null) || P.fechar.some(f => f.nome === time.nome);
       const linhaAberta = outros.some(r => r.nome === time.nome && r.ano_fim == null && r.ano_inicio != null);
@@ -1722,8 +1752,10 @@ function nmPlano(d) {
       P.avisos.push(`"${nome}" passa a ser o nome atual do time (antes: "${time.nome}").`);
     }
   }
+  if (P.setCidade && time.cidade && !P.fechar.length && !P.criarAnterior && time.nome === nome)
+    P.criarAnterior = { nome: time.nome, fim: d.ini - 1, soCidade: true };
   P.fechar.forEach(f => P.avisos.push(`"${f.nome}" será encerrado em ${f.fim}.`));
-  if (P.criarAnterior) P.avisos.push(`"${P.criarAnterior.nome}" será guardado como nome anterior (até ${P.criarAnterior.fim}, início desconhecido).`);
+  if (P.criarAnterior && !P.criarAnterior.soCidade) P.avisos.push(`"${P.criarAnterior.nome}" será guardado como nome anterior (até ${P.criarAnterior.fim}, início desconhecido).`);
   return P;
 }
 function nmSobrepoe(a, b) {
@@ -1731,11 +1763,24 @@ function nmSobrepoe(a, b) {
   return ai <= bf && bi <= af;
 }
 function nmAplicar(d, P) {
-  P.fechar.forEach(f => exec('UPDATE times_nomes SET ano_fim=? WHERE id=?', [f.fim, f.id]));
-  if (P.criarAnterior) exec('INSERT INTO times_nomes (time_id,nome,ano_inicio,ano_fim) VALUES (?,?,NULL,?)', [d.time_id, P.criarAnterior.nome, P.criarAnterior.fim]);
-  if (d.id) exec('UPDATE times_nomes SET nome=?,ano_inicio=?,ano_fim=?,fontes=?,observacoes=? WHERE id=?', [d.nome.trim(), d.ini, d.fim, d.fontes, d.obs, d.id]);
-  else exec('INSERT INTO times_nomes (time_id,nome,ano_inicio,ano_fim,fontes,observacoes) VALUES (?,?,?,?,?,?)', [d.time_id, d.nome.trim(), d.ini, d.fim, d.fontes, d.obs]);
+  const cidadeAntiga = P.setCidade ? (query('SELECT cidade FROM times WHERE id=?', [d.time_id])[0]?.cidade || null) : null;
+  P.fechar.forEach(f => {
+    exec('UPDATE times_nomes SET ano_fim=? WHERE id=?', [f.fim, f.id]);
+    if (cidadeAntiga) exec('UPDATE times_nomes SET cidade=? WHERE id=? AND cidade IS NULL', [cidadeAntiga, f.id]);
+  });
+  if (P.criarAnterior) exec('INSERT INTO times_nomes (time_id,nome,ano_inicio,ano_fim,cidade) VALUES (?,?,NULL,?,?)', [d.time_id, P.criarAnterior.nome, P.criarAnterior.fim, cidadeAntiga]);
+  if (d.id) exec('UPDATE times_nomes SET nome=?,ano_inicio=?,ano_fim=?,cidade=?,fontes=?,observacoes=? WHERE id=?', [d.nome.trim(), d.ini, d.fim, d.cidade ?? null, d.fontes, d.obs, d.id]);
+  else exec('INSERT INTO times_nomes (time_id,nome,ano_inicio,ano_fim,cidade,fontes,observacoes) VALUES (?,?,?,?,?,?,?)', [d.time_id, d.nome.trim(), d.ini, d.fim, d.cidade ?? null, d.fontes, d.obs]);
   if (P.setAtual) exec('UPDATE times SET nome=? WHERE id=?', [d.nome.trim(), d.time_id]);
+  if (P.setCidade) exec('UPDATE times SET cidade=? WHERE id=?', [d.cidade, d.time_id]);
+}
+// Cidade do time em uma temporada (período com cidade informada; senão a cidade base do cadastro)
+function cidadeNoAno(timeId, ano) {
+  const base = query('SELECT cidade FROM times WHERE id=?', [timeId])[0]?.cidade || null;
+  if (ano == null) return base;
+  const r = query(`SELECT cidade FROM times_nomes WHERE time_id=? AND cidade IS NOT NULL AND (ano_inicio IS NOT NULL OR ano_fim IS NOT NULL)
+    AND (ano_inicio IS NULL OR ano_inicio<=?) AND (ano_fim IS NULL OR ano_fim>=?) ORDER BY COALESCE(ano_inicio,-1) DESC LIMIT 1`, [timeId, ano, ano])[0];
+  return r ? r.cidade : base;
 }
 
 // ── formulário ──
@@ -1745,7 +1790,7 @@ function nmLer() {
   let time_id = $nm('timeid').value ? parseInt($nm('timeid').value) : null;
   if (!time_id) time_id = resolverTimePorNome($nm('time').value, null);
   return { id: $nm('id').value ? parseInt($nm('id').value) : null, time_id, nome: $nm('nome').value, ini: num('ini'), fim: num('fim'),
-    fontes: $nm('fontes').value.trim() || null, obs: $nm('obs').value.trim() || null };
+    cidade: $nm('cidade').value.trim() || null, fontes: $nm('fontes').value.trim() || null, obs: $nm('obs').value.trim() || null };
 }
 function abrirFormNome(id, timeId) {
   if (!sbCanWrite()) return toast('Somente leitura: entre como editor na aba Conexão.', true);
@@ -1760,6 +1805,7 @@ function abrirFormNome(id, timeId) {
   $nm('nome').value = r?.nome ?? '';
   $nm('ini').value = r?.ano_inicio ?? '';
   $nm('fim').value = r?.ano_fim ?? '';
+  $nm('cidade').value = r?.cidade ?? '';
   $nm('fontes').value = r?.fontes ?? '';
   $nm('obs').value = r?.observacoes ?? '';
   document.getElementById('nm-titulo').textContent = r ? 'Editar nome' : 'Novo nome do time';
@@ -1802,22 +1848,89 @@ function nmRefresh() {
   carregarTimes();
   if (NM_TIME != null && document.getElementById('modal-nomes-time').classList.contains('open')) nmRenderModal();
 }
+// ── Competições ──
+function carregarCompetencias() {
+  const el = document.getElementById('comp-table'); if (!el) return;
+  const busca = (document.getElementById('cp-busca').value || '').toLowerCase();
+  const tipo = document.getElementById('cp-filtro-tipo').value;
+  const pode = sbCanWrite();
+  const rows = query(`SELECT c.*, (SELECT COUNT(*) FROM partidas p WHERE p.competicao_id=c.id) AS n FROM competicoes c ORDER BY c.tipo, c.nome`)
+    .filter(c => (!busca || c.nome.toLowerCase().includes(busca)) && (!tipo || c.tipo === tipo));
+  el.innerHTML = rows.length ? `<table><thead><tr><th>Nome</th><th>Tipo</th><th>País / entidade</th><th style="text-align:right">Multiplicador</th><th style="text-align:right">Partidas</th><th></th></tr></thead><tbody>
+    ${rows.map(c => `<tr><td style="font-weight:600">${nmEsc(c.nome)}</td><td>${c.tipo}</td><td>${c.pais ? nmEsc(c.pais) : '—'}</td>
+      <td style="text-align:right">${c.multiplicador}×</td><td style="text-align:right">${c.n}</td>
+      <td style="white-space:nowrap;text-align:right">${pode ? `<button class="icon-btn" title="Editar" onclick="abrirFormComp(${c.id})">✏️</button><button class="icon-btn" title="Excluir" onclick="excluirComp(${c.id})">🗑</button>` : ''}</td></tr>`).join('')}
+    </tbody></table>` : `<div class="empty-state"><div class="icon">🏆</div><p>Nenhuma competição encontrada.</p></div>`;
+}
+function abrirFormComp(id) {
+  if (!sbCanWrite()) return toast('Somente leitura: entre como editor na aba Conexão.', true);
+  const c = id ? query('SELECT * FROM competicoes WHERE id=?', [id])[0] : null;
+  document.getElementById('cp-id').value = c ? c.id : '';
+  document.getElementById('cp-nome').value = c?.nome ?? '';
+  document.getElementById('cp-tipo').value = c?.tipo ?? 'nacional';
+  document.getElementById('cp-pais').value = c?.pais ?? '';
+  document.getElementById('cp-mult').value = c ? c.multiplicador : 1;
+  document.getElementById('cp-titulo').textContent = c ? 'Editar competição' : 'Nova competição';
+  document.getElementById('modal-comp').classList.add('open');
+}
+function fecharFormComp() { document.getElementById('modal-comp').classList.remove('open'); }
+function salvarComp() {
+  if (!sbCanWrite()) return toast('Somente leitura.', true);
+  const id = document.getElementById('cp-id').value ? parseInt(document.getElementById('cp-id').value) : null;
+  const nome = document.getElementById('cp-nome').value.trim();
+  const tipo = document.getElementById('cp-tipo').value;
+  const pais = document.getElementById('cp-pais').value.trim() || null;
+  const mult = parseFloat(document.getElementById('cp-mult').value);
+  if (!nome) return toast('Informe o nome.', true);
+  if (!(mult >= 0)) return toast('Multiplicador inválido (use 0 ou mais).', true);
+  if (query('SELECT id FROM competicoes WHERE LOWER(nome)=LOWER(?) AND id<>?', [nome, id ?? -1]).length) return toast('Já existe uma competição com esse nome.', true);
+  let recalc = 0;
+  if (id) {
+    const ant = query('SELECT multiplicador FROM competicoes WHERE id=?', [id])[0];
+    exec('UPDATE competicoes SET nome=?,tipo=?,pais=?,multiplicador=? WHERE id=?', [nome, tipo, pais, mult, id]);
+    if (ant && ant.multiplicador !== mult) recalc = sincronizarNiveisPartidas({ compId: id });
+  } else {
+    exec('INSERT INTO competicoes (nome,tipo,pais,multiplicador) VALUES (?,?,?,?)', [nome, tipo, pais, mult]);
+  }
+  saveDB(); fecharFormComp(); refreshAll();
+  toast(id ? 'Competição atualizada.' + (recalc ? ` ${recalc} partidas recalculadas.` : '') : 'Competição cadastrada.');
+}
+function excluirComp(id) {
+  if (!sbCanWrite()) return toast('Somente leitura.', true);
+  const c = query('SELECT * FROM competicoes WHERE id=?', [id])[0]; if (!c) return;
+  const n = query('SELECT COUNT(*) n FROM partidas WHERE competicao_id=?', [id])[0].n;
+  if (n) return toast(`"${c.nome}" tem ${n} partidas e não pode ser excluída. Mova ou exclua as partidas antes.`, true);
+  if (!confirm(`Excluir a competição "${c.nome}"?`)) return;
+  exec('DELETE FROM competicoes WHERE id=?', [id]);
+  saveDB(); refreshAll(); toast('Competição excluída.');
+}
+
+function salvarCidadeBase() {
+  if (!sbCanWrite()) return toast('Somente leitura.', true);
+  const v = document.getElementById('nt-cidade-base').value.trim() || null;
+  exec('UPDATE times SET cidade=? WHERE id=?', [v, NM_TIME]);
+  saveDB(); refreshAll(); nmRefresh(); toast('Cidade salva.');
+}
 function abrirNomesTime(timeId) { NM_TIME = timeId; preencherSelectTimes(); nmRenderModal(); document.getElementById('modal-nomes-time').classList.add('open'); }
 function fecharNomesTime() { NM_TIME = null; document.getElementById('modal-nomes-time').classList.remove('open'); }
 function nmRenderModal() {
-  const t = query('SELECT id,nome,pais,estado FROM times WHERE id=?', [NM_TIME])[0];
+  const t = query('SELECT id,nome,pais,estado,cidade FROM times WHERE id=?', [NM_TIME])[0];
   if (!t) return fecharNomesTime();
   const pode = sbCanWrite();
   const ns = query('SELECT * FROM times_nomes WHERE time_id=? ORDER BY COALESCE(ano_inicio,-1), COALESCE(ano_fim,9999), nome', [t.id]);
   document.getElementById('nt-titulo').textContent = t.nome;
   document.getElementById('nt-sub').textContent = `${t.pais || ''}${t.estado ? ' · ' + t.estado : ''} — nome atual`;
+  document.getElementById('nt-cidade-base').value = t.cidade || '';
+  document.getElementById('nt-cidade-base').disabled = !pode;
+  document.getElementById('nt-cidade-salvar').style.display = pode ? '' : 'none';
   const implicito = !ns.some(n => n.nome === t.nome && n.ano_fim == null)
-    ? `<tr><td style="font-weight:600">${nmEsc(t.nome)} <span class="tag-val">atual</span></td><td style="color:var(--muted)">período não registrado</td><td></td><td></td></tr>` : '';
+    ? `<tr><td style="font-weight:600">${nmEsc(t.nome)} <span class="tag-val">atual</span></td><td style="color:var(--muted)">período não registrado</td><td>${t.cidade ? nmEsc(t.cidade) : '—'}</td><td></td><td></td></tr>` : '';
   const linhas = ns.map(n => `<tr><td style="font-weight:600">${nmEsc(n.nome)}${n.nome === t.nome && n.ano_fim == null ? ' <span class="tag-val">atual</span>' : ''}</td>
     <td>${nmPeriodoTxt(n)}</td>
+    <td>${n.cidade ? nmEsc(n.cidade) : '<span style="color:var(--muted)">—</span>'}</td>
     <td style="color:var(--muted);font-size:12px">${nmEsc((n.fontes || '').split('\n')[0] || '')}${n.observacoes ? ' · ' + nmEsc(n.observacoes) : ''}</td>
     <td style="white-space:nowrap;text-align:right">${pode ? `<button class="icon-btn" title="Editar" onclick="abrirFormNome(${n.id})">✏️</button><button class="icon-btn" title="Excluir" onclick="excluirNome(${n.id})">🗑</button>` : ''}</td></tr>`).join('');
-  document.getElementById('nt-lista').innerHTML = `<div class="table-wrap"><table><thead><tr><th>Nome</th><th>Período</th><th>Fonte / observação</th><th></th></tr></thead><tbody>${implicito}${linhas}</tbody></table></div>`;
+  document.getElementById('nt-lista').innerHTML = `<div class="table-wrap"><table><thead><tr><th>Nome</th><th>Período</th><th>Cidade</th><th>Fonte / observação</th><th></th></tr></thead><tbody>${implicito}${linhas}</tbody></table></div>`;
   document.getElementById('nt-acoes').style.display = pode ? 'flex' : 'none';
   document.getElementById('nt-add').onclick = () => abrirFormNome(null, t.id);
   document.getElementById('nt-mesclar').onclick = () => abrirMesclar(t.id);
@@ -1857,6 +1970,7 @@ function mesclarTimes(oldId, newId) {
     else if (nivel < atual.nivel) exec('UPDATE times_nivel SET nivel=? WHERE time_id=? AND ano=?', [nivel, newId, ano]);
   });
   exec('DELETE FROM times_nivel WHERE time_id=?', [oldId]);
+  if (old.cidade && !nv.cidade) exec('UPDATE times SET cidade=? WHERE id=?', [old.cidade, newId]);
   exec('UPDATE times_nomes SET time_id=? WHERE time_id=?', [newId, oldId]);
   if (old.nome !== nv.nome && !query('SELECT 1 FROM times_nomes WHERE time_id=? AND nome=? AND ano_inicio IS NULL', [newId, old.nome]).length)
     exec('INSERT INTO times_nomes (time_id,nome) VALUES (?,?)', [newId, old.nome]);
@@ -1874,9 +1988,9 @@ function mesclarTimes(oldId, newId) {
 
 // ── exportar / importar (TSV) ──
 function exportarAliases() {
-  const rows = query('SELECT t.nome AS time_nome, n.nome, n.ano_inicio, n.ano_fim FROM times_nomes n JOIN times t ON t.id=n.time_id ORDER BY t.nome, COALESCE(n.ano_inicio,-1)');
+  const rows = query('SELECT t.nome AS time_nome, n.nome, n.ano_inicio, n.ano_fim, n.cidade FROM times_nomes n JOIN times t ON t.id=n.time_id ORDER BY t.nome, COALESCE(n.ano_inicio,-1)');
   if (!rows.length) return toast('Nenhum nome para exportar.', true);
-  const tsv = 'time_principal\tnome\tano_inicio\tano_fim\n' + rows.map(r => [r.time_nome, r.nome, r.ano_inicio ?? '', r.ano_fim ?? ''].join('\t')).join('\n');
+  const tsv = 'time_principal\tnome\tano_inicio\tano_fim\tcidade\n' + rows.map(r => [r.time_nome, r.nome, r.ano_inicio ?? '', r.ano_fim ?? '', r.cidade ?? ''].join('\t')).join('\n');
   const url = URL.createObjectURL(new Blob([tsv], { type: 'text/tab-separated-values;charset=utf-8' }));
   const a = document.createElement('a'); a.href = url; a.download = 'nomes_times.tsv'; a.click(); URL.revokeObjectURL(url);
   toast(`${rows.length} nomes exportados.`);
@@ -1892,11 +2006,11 @@ function importarAliasesArquivo(input) {
     let ok = 0; const erros = [];
     dados.forEach((l, i) => {
       const c = l.split('\t').map(s => s.trim());
-      const [timeNome, nome, ini, fim] = antigo ? [c[1], c[0], '', ''] : c;
+      const [timeNome, nome, ini, fim, cidade] = antigo ? [c[1], c[0], '', '', ''] : c;
       if (!timeNome || !nome) return erros.push(`Linha ${i + 1}: incompleta`);
       const tid = query('SELECT id FROM times WHERE nome=?', [timeNome])[0]?.id ?? resolverTimePorNome(timeNome, null);
       if (!tid) return erros.push(`Linha ${i + 1}: time "${timeNome}" não encontrado`);
-      const d = { id: null, time_id: tid, nome, ini: ini ? parseInt(ini) : null, fim: fim ? parseInt(fim) : null, fontes: null, obs: null };
+      const d = { id: null, time_id: tid, nome, ini: ini ? parseInt(ini) : null, fim: fim ? parseInt(fim) : null, cidade: cidade || null, fontes: null, obs: null };
       const P = nmPlano(d);
       if (P.erro) return erros.push(`Linha ${i + 1} (${nome}): ${P.erro}`);
       nmAplicar(d, P); ok++;
@@ -1910,7 +2024,7 @@ function importarAliasesArquivo(input) {
 }
 
 function carregarTimes() {
-  const todos = query(`SELECT t.id,t.nome,t.nome_curto,t.pais,t.estado,GROUP_CONCAT(tn.ano||':N'||tn.nivel,' | ') AS niveis, (SELECT GROUP_CONCAT(n.nome,' | ') FROM times_nomes n WHERE n.time_id=t.id AND n.nome<>t.nome) AS outros_nomes FROM times t LEFT JOIN times_nivel tn ON tn.time_id=t.id GROUP BY t.id ORDER BY t.nome`);
+  const todos = query(`SELECT t.id,t.nome,t.nome_curto,t.pais,t.estado,t.cidade,GROUP_CONCAT(tn.ano||':N'||tn.nivel,' | ') AS niveis, (SELECT GROUP_CONCAT(n.nome,' | ') FROM times_nomes n WHERE n.time_id=t.id AND n.nome<>t.nome) AS outros_nomes FROM times t LEFT JOIN times_nivel tn ON tn.time_id=t.id GROUP BY t.id ORDER BY t.nome`);
 
   // Popular selects de país e estado (só na primeira vez ou quando vazio)
   const selPais = document.getElementById('t-filtro-pais');
@@ -1929,18 +2043,19 @@ function carregarTimes() {
   const filtroPais = selPais?.value || '';
   const filtroEstado = selEstado?.value || '';
   const times = todos.filter(t =>
-    (!busca || t.nome.toLowerCase().includes(busca) || (t.outros_nomes||'').toLowerCase().includes(busca)) &&
+    (!busca || t.nome.toLowerCase().includes(busca) || (t.cidade||'').toLowerCase().includes(busca) || (t.outros_nomes||'').toLowerCase().includes(busca)) &&
     (!filtroPais || t.pais === filtroPais) &&
     (!filtroEstado || t.estado === filtroEstado)
   );
 
   if(!times.length){document.getElementById('times-table').innerHTML=`<div class="empty-state"><div class="icon">👥</div><p>Nenhum time encontrado.</p></div>`;return;}
-  document.getElementById('times-table').innerHTML=`<table><thead><tr><th>Nome</th><th>Sigla</th><th>País</th><th>Estado</th><th>Níveis por Ano</th><th></th></tr></thead><tbody>
+  document.getElementById('times-table').innerHTML=`<table><thead><tr><th>Nome</th><th>Sigla</th><th>País</th><th>Estado</th><th>Cidade</th><th>Níveis por Ano</th><th></th></tr></thead><tbody>
     ${times.map(t=>`<tr>
       <td style="font-weight:600">${t.nome}${t.outros_nomes ? `<div style="font-size:11px;font-weight:400;color:var(--muted)">também: ${t.outros_nomes}</div>` : ''}</td>
       <td style="color:var(--muted)">${t.nome_curto||'—'}</td>
       <td>${t.pais}</td>
       <td>${t.estado||'—'}</td>
+      <td>${t.cidade ? nmEsc(t.cidade) : '—'}</td>
       <td style="font-size:12px;color:var(--muted)">${t.niveis||'—'}</td>
       <td style="white-space:nowrap">
         <button onclick="abrirNomesTime(${t.id})" style="background:none;border:none;cursor:pointer;color:var(--muted);font-size:15px;padding:2px 5px;border-radius:4px" title="Nomes do time (histórico, períodos, mesclar)">🔀</button>
@@ -1960,6 +2075,7 @@ function abrirEditarTime(id) {
   document.getElementById('et-curto').value = t.nome_curto||'';
   document.getElementById('et-pais').value = t.pais||'Brasil';
   document.getElementById('et-estado').value = t.estado||'';
+  document.getElementById('et-cidade').value = t.cidade||'';
   modal.style.display = 'flex';
 }
 
@@ -1970,6 +2086,7 @@ function salvarEditarTime() {
   const curto = document.getElementById('et-curto').value.trim()||null;
   const pais = document.getElementById('et-pais').value;
   const estado = document.getElementById('et-estado').value.trim()||null;
+  const cidade = document.getElementById('et-cidade').value.trim()||null;
   const atualNome = query("SELECT nome FROM times WHERE id=?", [id])[0]?.nome;
   if (nome !== atualNome) {
     const outro = query("SELECT id FROM times WHERE nome=? AND id<>?", [nome, id])[0];
@@ -1977,7 +2094,7 @@ function salvarEditarTime() {
     if (!confirm(`Corrigir o nome de "${atualNome}" para "${nome}"?\n\nIsto SUBSTITUI o nome atual (correção de grafia). Se o clube mudou de nome em determinado ano, cancele e registre na aba Nomes — assim o nome antigo é preservado com o período.`)) return;
     exec("UPDATE times_nomes SET nome=? WHERE time_id=? AND nome=? AND ano_fim IS NULL", [nome, id, atualNome]);
   }
-  exec("UPDATE times SET nome=?, nome_curto=?, pais=?, estado=? WHERE id=?", [nome, curto, pais, estado, id]);
+  exec("UPDATE times SET nome=?, nome_curto=?, pais=?, estado=?, cidade=? WHERE id=?", [nome, curto, pais, estado, cidade, id]);
   saveDB(); fecharModalTime(); refreshAll(); toast('Time atualizado!');
 }
 
@@ -2051,12 +2168,14 @@ function salvarTime() {
   const curto=document.getElementById('t-curto').value.trim()||null;
   const pais=document.getElementById('t-pais').value;
   const estado=document.getElementById('t-estado').value.trim()||null;
+  const cidade=document.getElementById('t-cidade').value.trim()||null;
   const ano=parseInt(document.getElementById('t-ano').value);
   const nivel=parseInt(document.getElementById('t-nivel').value);
   const divisao=document.getElementById('t-divisao').value.trim()||null;
   try {
     let existenteId=resolverTimePorNome(nome,ano);
-    if(!existenteId) exec("INSERT INTO times (nome,nome_curto,pais,estado) VALUES (?,?,?,?)",[nome,curto,pais,estado]);
+    if(!existenteId) exec("INSERT INTO times (nome,nome_curto,pais,estado,cidade) VALUES (?,?,?,?,?)",[nome,curto,pais,estado,cidade]);
+    else if (cidade && !query("SELECT cidade FROM times WHERE id=?",[existenteId])[0]?.cidade) exec("UPDATE times SET cidade=? WHERE id=?",[cidade,existenteId]);
     const row={id: existenteId || query("SELECT id FROM times WHERE nome=?",[nome])[0].id};
     exec("INSERT INTO times_nivel (time_id,ano,nivel,divisao) VALUES (?,?,?,?) ON CONFLICT(time_id,ano) DO UPDATE SET nivel=excluded.nivel,divisao=excluded.divisao",[row.id,ano,nivel,divisao]);
     sincronizarNiveisPartidas({timeId: row.id, ano});
@@ -2778,6 +2897,7 @@ function showPage(name){
   document.querySelector(`nav a[data-page="${name}"]`).classList.add('active');
   if(name==='config'){abrirAba('pont', document.querySelector('.tabs[data-group="pont"] .tab.active')?.dataset.tab || 'param');}
   if(name==='times'){carregarTimes();}
+  if(name==='competicoes'){carregarCompetencias();}
   if(name==='analise'){inicializarHistorico();}
   if(name==='partidas'){carregarPartidas();}
 }
@@ -2876,6 +2996,7 @@ async function zerarBanco() {
           <select id="et-pais"><option>Brasil</option><option>Argentina</option><option>Uruguai</option><option>Colômbia</option><option>Chile</option><option>Equador</option><option>Paraguai</option><option>Peru</option><option>Bolívia</option><option>Venezuela</option><option>Outro</option></select>
         </div>
         <div class="form-group"><label>Estado</label><input type="text" id="et-estado" maxlength="5"></div>
+        <div class="form-group"><label>Cidade (opcional)</label><input type="text" id="et-cidade"></div>
       </div>
       <div style="display:flex;gap:8px;margin-top:16px">
         <button class="btn btn-primary" onclick="salvarEditarTime()">💾 Salvar</button>
@@ -2923,6 +3044,11 @@ async function zerarBanco() {
         Registrar um nome com início e <b>sem fim</b> o torna o nome atual e encerra o anterior no ano anterior; um nome antigo pode voltar com um novo período.
         Informe apenas períodos reais, de preferência conferidos em mais de uma fonte.
       </p>
+      <div style="display:flex;gap:10px;align-items:flex-end;margin-bottom:14px;flex-wrap:wrap">
+        <div class="form-group" style="flex:1;min-width:220px;margin:0"><label>Cidade base do cadastro (opcional)</label><input type="text" id="nt-cidade-base" placeholder="cidade atual do time"></div>
+        <button class="btn btn-ghost" id="nt-cidade-salvar" onclick="salvarCidadeBase()">💾 Salvar cidade</button>
+      </div>
+      <p style="font-size:11px;color:var(--muted);margin:-6px 0 12px">Para registrar uma mudança de cidade, use ➕ Novo nome / período com a nova cidade (repita o nome se ele não mudou): a cidade anterior fica guardada no período.</p>
       <div id="nt-lista"></div>
       <div id="nt-acoes" style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
         <button class="btn btn-primary" id="nt-add">➕ Novo nome / período</button>
@@ -2943,6 +3069,7 @@ async function zerarBanco() {
         <div class="form-group wide"><label>Nome</label><input type="text" id="nm-nome" oninput="nmAlterou()" placeholder="como o time se chamava"></div>
         <div class="form-group"><label>Ano de início (opcional)</label><input type="number" id="nm-ini" min="1850" max="2200" oninput="nmAlterou()"></div>
         <div class="form-group"><label>Ano de fim (vazio = atual)</label><input type="number" id="nm-fim" min="1850" max="2200" oninput="nmAlterou()"></div>
+        <div class="form-group wide"><label>Cidade neste período (opcional)</label><input type="text" id="nm-cidade" oninput="nmAlterou()" placeholder="deixe em branco se não mudou — repita o nome se só a cidade mudou"></div>
         <div class="form-group wide"><label>Fontes (uma por linha)</label><textarea id="nm-fontes" rows="2"></textarea></div>
         <div class="form-group wide"><label>Observações</label><textarea id="nm-obs" rows="2"></textarea></div>
       </div>
@@ -2950,6 +3077,25 @@ async function zerarBanco() {
       <div style="display:flex;gap:10px;margin-top:18px;justify-content:flex-end">
         <button class="btn btn-ghost" onclick="fecharFormNome()">Cancelar</button>
         <button class="btn btn-primary" onclick="nmSalvar()">💾 Salvar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="modal-comp">
+    <div class="dialog" style="width:520px">
+      <h3 id="cp-titulo">Nova competição</h3>
+      <p class="sub">O nome deve ser único. O multiplicador altera os pontos de todas as partidas da competição.</p>
+      <input type="hidden" id="cp-id">
+      <div class="form-grid" style="grid-template-columns:1fr 1fr">
+        <div class="form-group wide"><label>Nome</label><input type="text" id="cp-nome"></div>
+        <div class="form-group"><label>Tipo</label>
+          <select id="cp-tipo"><option value="nacional">Nacional</option><option value="estadual">Estadual</option><option value="continental">Continental</option><option value="mundial">Mundial</option><option value="amistoso">Amistoso</option></select></div>
+        <div class="form-group"><label>País / entidade (opcional)</label><input type="text" id="cp-pais" placeholder="ex: Brasil, CONMEBOL"></div>
+        <div class="form-group"><label>Multiplicador</label><input type="number" id="cp-mult" step="0.001" min="0" value="1"></div>
+      </div>
+      <div style="display:flex;gap:10px;margin-top:18px;justify-content:flex-end">
+        <button class="btn btn-ghost" onclick="fecharFormComp()">Cancelar</button>
+        <button class="btn btn-primary" onclick="salvarComp()">💾 Salvar</button>
       </div>
     </div>
   </div>
@@ -3049,9 +3195,9 @@ const SB = { client:null, enabled:false, user:null, isEditor:false, loaded:false
 const SB_TABLES = [
   {t:'competicoes',      pk:['id'],             c:{id:'i',nome:'T',tipo:'T',pais:'t',multiplicador:'n3'}},
   {t:'config_pontuacao', pk:['chave'],          c:{chave:'T',valor:'n',descricao:'t'}},
-  {t:'times',            pk:['id'],             c:{id:'i',nome:'T',nome_curto:'t',pais:'t',estado:'t'}},
+  {t:'times',            pk:['id'],             c:{id:'i',nome:'T',nome_curto:'t',pais:'t',estado:'t',cidade:'t'}},
   {t:'times_nivel',      pk:['time_id','ano'],  c:{time_id:'i',ano:'i',nivel:'i',divisao:'t'}},
-  {t:'times_nomes',      pk:['id'],             c:{id:'i',time_id:'i',nome:'T',ano_inicio:'i',ano_fim:'i',fontes:'t',observacoes:'t'}},
+  {t:'times_nomes',      pk:['id'],             c:{id:'i',time_id:'i',nome:'T',ano_inicio:'i',ano_fim:'i',cidade:'t',fontes:'t',observacoes:'t'}},
   {t:'partidas',         pk:['id'],             c:{id:'i',competicao_id:'i',ano:'i',time_casa_id:'i',time_fora_id:'i',
     desempate:'T',data:'d',fase:'t',comp_sigla:'t',mando:'m',gols_casa:'i',gols_fora:'i',gols_pen_casa:'i',gols_pen_fora:'i',
     nivel_casa:'i',nivel_fora:'i',pts_casa:'p',pts_fora:'p',fontes:'t',validada:'b',observacoes:'t'}}
