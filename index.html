@@ -144,6 +144,7 @@
     <a onclick="showPage('analise')" data-page="analise"><span class="icon">⚔️</span><span>Times</span></a>
     <div class="nav-sec"><span>Cadastros</span></div>
     <a onclick="showPage('times')" data-page="times"><span class="icon">👥</span><span>Times e Nomes</span></a>
+    <a onclick="showPage('nivelano')" data-page="nivelano"><span class="icon">📶</span><span>Nível/Ano</span></a>
     <a onclick="showPage('competicoes')" data-page="competicoes"><span class="icon">🏆</span><span>Competições</span></a>
     <div class="nav-sec"><span>Config</span></div>
     <a onclick="showPage('config')" data-page="config"><span class="icon">⚙️</span><span>Pontuação</span></a>
@@ -369,6 +370,18 @@
     </div>
   </div>
 
+  <!-- NÍVEL/ANO -->
+  <div class="page" id="page-nivelano">
+    <div class="page-header"><div><h2>Nível/Ano</h2><p>Times do Brasil em cada nível na temporada, em ordem alfabética</p></div></div>
+    <div style="display:flex;gap:12px;align-items:flex-end;margin-bottom:16px;flex-wrap:wrap">
+      <div class="form-group" style="width:120px"><label>Ano</label><select id="na-ano" onchange="carregarNivelAno()"></select></div>
+      <div class="form-group" style="width:100px"><label>UF</label><select id="na-uf" onchange="carregarNivelAno()"><option value="">Todas</option></select></div>
+      <div class="form-group" style="width:240px"><label>Buscar time</label><input type="text" id="na-busca" oninput="carregarNivelAno()" placeholder="nome"></div>
+      <span id="na-total" style="font-size:12px;color:var(--muted);padding-bottom:12px"></span>
+    </div>
+    <div id="na-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;align-items:start"></div>
+  </div>
+
   <!-- COMPETIÇÕES -->
   <div class="page" id="page-competicoes">
     <div class="page-header">
@@ -376,7 +389,7 @@
       <button class="btn btn-primary" onclick="abrirFormComp()">➕ Nova competição</button>
     </div>
     <div style="display:flex;gap:12px;align-items:flex-end;margin-bottom:16px;flex-wrap:wrap">
-      <div class="form-group" style="width:260px"><label>Buscar</label><input type="text" id="cp-busca" oninput="carregarCompetencias()" placeholder="nome da competição"></div>
+      <div class="form-group" style="width:260px"><label>Buscar</label><input type="text" id="cp-busca" oninput="carregarCompetencias()" placeholder="nome ou código"></div>
       <div class="form-group" style="width:180px"><label>Tipo</label>
         <select id="cp-filtro-tipo" onchange="carregarCompetencias()"><option value="">Todos</option><option value="nacional">Nacional</option><option value="estadual">Estadual</option><option value="continental">Continental</option><option value="mundial">Mundial</option><option value="amistoso">Amistoso</option></select></div>
     </div>
@@ -477,6 +490,7 @@
       <button class="tab active" data-tab="param" onclick="abrirAba('pont','param')">⚙️ Parâmetros</button>
       <button class="tab" data-tab="sim" onclick="abrirAba('pont','sim')">🔬 Simulador</button>
       <button class="tab" data-tab="aud" onclick="abrirAba('pont','aud')">🔍 Auditoria</button>
+      <button class="tab" data-tab="val" onclick="abrirAba('pont','val')">📑 Comparar .tsv</button>
     </div>
     <div class="tab-panel active" data-group="pont" data-tab="param">
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px"><button class="btn btn-primary" onclick="salvarConfig()">💾 Salvar e Recalcular</button>
@@ -565,6 +579,18 @@
     <div id="aud-total" style="font-size:12px;color:var(--muted);margin-bottom:8px"></div>
     <!-- Lista de partidas -->
     <div id="aud-lista"></div>
+    </div>
+
+    <div class="tab-panel" data-group="pont" data-tab="val">
+      <p style="font-size:13px;color:var(--muted);margin-bottom:14px;line-height:1.6">Compare um arquivo <b>.tsv</b> de partidas com o que já está na base. Informe o ano e envie o arquivo: a lista abaixo mostra apenas os jogos do arquivo que <b>não foram encontrados</b>. Nada é importado aqui.</p>
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-bottom:16px;display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
+        <div class="form-group" style="width:110px;margin:0"><label>Ano das partidas</label><input type="number" id="val-ano" min="1850" max="2200" placeholder="2011"></div>
+        <div class="form-group" style="margin:0"><label>Arquivo .tsv</label><input type="file" id="val-file" accept=".tsv,.txt,.csv" onchange="validarTSVArquivo()"></div>
+        <button class="btn btn-ghost" onclick="validarTSVArquivo()">🔄 Comparar novamente</button>
+        <button class="btn btn-ghost" id="val-export" style="display:none" onclick="exportarNaoEncontrados()">📤 Exportar não encontradas (.tsv)</button>
+      </div>
+      <div id="val-resumo" style="margin-bottom:12px"></div>
+      <div id="val-lista"></div>
     </div>
   </div>
 
@@ -696,6 +722,7 @@ async function initSQLite() {
         // Migração: limpar estado de times internacionais (país != 'Brasil')
         DB.run("UPDATE times SET estado=NULL WHERE pais != 'Brasil' AND estado IS NOT NULL");
         DB.run("CREATE TABLE IF NOT EXISTS times_nomes (id INTEGER PRIMARY KEY AUTOINCREMENT, time_id INTEGER NOT NULL REFERENCES times(id), nome TEXT NOT NULL, ano_inicio INTEGER, ano_fim INTEGER, fontes TEXT, observacoes TEXT)");
+        try { DB.run("ALTER TABLE competicoes ADD COLUMN codigo TEXT"); } catch(e) {}
         try { DB.run("ALTER TABLE times ADD COLUMN cidade TEXT"); } catch(e) {}
         try { DB.run("ALTER TABLE times_nomes ADD COLUMN cidade TEXT"); } catch(e) {}
         // Migração: aliases antigos viram nomes (sem período) e a tabela antiga é descartada
@@ -809,7 +836,7 @@ function applySchema() {
   DB.run(`
     CREATE TABLE IF NOT EXISTS times (id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT NOT NULL UNIQUE, nome_curto TEXT, pais TEXT DEFAULT 'Brasil', estado TEXT, cidade TEXT);
     CREATE TABLE IF NOT EXISTS times_nivel (id INTEGER PRIMARY KEY AUTOINCREMENT, time_id INTEGER NOT NULL REFERENCES times(id), ano INTEGER NOT NULL, nivel INTEGER NOT NULL, divisao TEXT, UNIQUE(time_id,ano));
-    CREATE TABLE IF NOT EXISTS competicoes (id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT NOT NULL, tipo TEXT NOT NULL, pais TEXT, multiplicador REAL NOT NULL DEFAULT 1.0);
+    CREATE TABLE IF NOT EXISTS competicoes (id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT NOT NULL, tipo TEXT NOT NULL, pais TEXT, multiplicador REAL NOT NULL DEFAULT 1.0, codigo TEXT);
     CREATE TABLE IF NOT EXISTS partidas (id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL, ano INTEGER NOT NULL, competicao_id INTEGER REFERENCES competicoes(id), comp_sigla TEXT, fase TEXT, time_casa_id INTEGER NOT NULL REFERENCES times(id), time_fora_id INTEGER NOT NULL REFERENCES times(id), gols_casa INTEGER NOT NULL, gols_fora INTEGER NOT NULL, nivel_casa INTEGER, nivel_fora INTEGER, pts_casa REAL, pts_fora REAL, observacoes TEXT, desempate TEXT NOT NULL DEFAULT '', mando TEXT NOT NULL DEFAULT 'normal', gols_pen_casa INTEGER, gols_pen_fora INTEGER, fontes TEXT, validada INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS times_nomes (id INTEGER PRIMARY KEY AUTOINCREMENT, time_id INTEGER NOT NULL REFERENCES times(id), nome TEXT NOT NULL, ano_inicio INTEGER, ano_fim INTEGER, cidade TEXT, fontes TEXT, observacoes TEXT);
     CREATE TABLE IF NOT EXISTS config_pontuacao (id INTEGER PRIMARY KEY AUTOINCREMENT, chave TEXT NOT NULL UNIQUE, valor REAL NOT NULL, descricao TEXT);
@@ -1849,15 +1876,107 @@ function nmRefresh() {
   if (NM_TIME != null && document.getElementById('modal-nomes-time').classList.contains('open')) nmRenderModal();
 }
 // ── Competições ──
+// ── Comparar .tsv com a base (somente leitura) ──
+let VAL_NAO_ENC = [];
+function validarTSVArquivo() {
+  const ano = parseInt(document.getElementById('val-ano').value);
+  const file = document.getElementById('val-file').files[0];
+  if (!file) return;
+  if (!(ano >= 1850 && ano <= 2200)) { document.getElementById('val-resumo').innerHTML = ''; return toast('Digite o ano das partidas antes de enviar o arquivo.', true); }
+  const reader = new FileReader();
+  reader.onload = e => validarTSV(e.target.result, ano);
+  reader.readAsText(file, 'UTF-8');
+}
+function validarTSV(texto, ano) {
+  const { partidas, erros, nDup } = parseTSVPartidas(texto);
+  // contagem das partidas da base por chave (competição + times + placar), para tratar jogos repetidos de forma justa
+  const base = {};
+  query('SELECT competicao_id,time_casa_id,time_fora_id,gols_casa,gols_fora FROM partidas WHERE ano=?', [ano]).forEach(r => {
+    const k = [r.competicao_id ?? 'x', r.time_casa_id, r.time_fora_id, r.gols_casa, r.gols_fora].join('|');
+    base[k] = (base[k] || 0) + 1;
+  });
+  const naBase = {};   // competição + times → placares existentes (para explicar divergências)
+  query('SELECT competicao_id,time_casa_id,time_fora_id,gols_casa,gols_fora FROM partidas WHERE ano=?', [ano]).forEach(r => {
+    const k = [r.competicao_id ?? 'x', r.time_casa_id, r.time_fora_id].join('|');
+    (naBase[k] = naBase[k] || []).push(`${r.gols_casa}×${r.gols_fora}`);
+  });
+  const nao = []; let achadas = 0, repetidas = 0;
+  const compCache = {};
+  partidas.forEach((p, i) => {
+    if (p.dupArquivo) { repetidas++; return; }
+    if (!(p.uf in compCache)) compCache[p.uf] = resolveCompId(p.uf);
+    const compId = compCache[p.uf];
+    const casa = resolverTimePorNome(p.casa, ano), fora = resolverTimePorNome(p.fora, ano);
+    const placar = `${p.gols_casa}×${p.gols_fora}`;
+    let motivo = null;
+    if (!casa || !fora) motivo = 'Time não cadastrado: ' + [!casa ? p.casa : null, !fora ? p.fora : null].filter(Boolean).join(' e ');
+    else {
+      const k = [compId ?? 'x', casa, fora, p.gols_casa, p.gols_fora].join('|');
+      if (base[k] > 0) { base[k]--; achadas++; return; }
+      const outros = naBase[[compId ?? 'x', casa, fora].join('|')];
+      motivo = outros ? `Na base com outro placar: ${outros.join(', ')}` : (compId ? 'Partida não encontrada' : `Partida não encontrada (código "${p.uf}" sem competição cadastrada)`);
+    }
+    nao.push({ ...p, placar, motivo, compNome: compId ? (COMPS.find(c => c.id === compId)?.nome || '') : '' });
+  });
+  VAL_NAO_ENC = nao;
+  const total = partidas.length - repetidas;
+  document.getElementById('val-resumo').innerHTML = `<div style="display:flex;gap:10px;flex-wrap:wrap;font-size:13px">
+    <span class="tag-val">${total} jogos no arquivo</span>
+    <span class="tag-val" style="color:var(--success)">${achadas} já estão na base</span>
+    <span class="tag-val" style="color:${nao.length ? 'var(--danger)' : 'var(--success)'}">${nao.length} não encontrados</span>
+    ${repetidas ? `<span class="tag-val" style="color:var(--muted)">${repetidas} repetidos no arquivo (ignorados)</span>` : ''}
+    ${erros.length ? `<span class="tag-val" style="color:var(--danger)" title="${nmEsc(erros.slice(0, 20).join('\n'))}">${erros.length} linhas com erro de formato</span>` : ''}</div>`;
+  document.getElementById('val-export').style.display = nao.length ? '' : 'none';
+  document.getElementById('val-lista').innerHTML = nao.length ? `<div class="table-wrap"><table><thead><tr><th>Código</th><th style="text-align:right">Casa</th><th style="text-align:center">Placar</th><th>Fora</th><th>Competição</th><th>Motivo</th></tr></thead><tbody>
+    ${nao.map(p => `<tr><td><span class="tag-val">${nmEsc(p.uf)}</span></td><td style="text-align:right;font-weight:600">${nmEsc(p.casa)}</td><td class="score-cell">${p.placar}</td><td style="font-weight:600">${nmEsc(p.fora)}</td><td style="color:var(--muted)">${nmEsc(p.compNome || '—')}</td><td style="font-size:12px;color:var(--muted)">${nmEsc(p.motivo)}</td></tr>`).join('')}
+    </tbody></table></div>` : `<div class="empty-state"><div class="icon">✅</div><p>Todos os jogos do arquivo já estão na base.</p></div>`;
+}
+function exportarNaoEncontrados() {
+  if (!VAL_NAO_ENC.length) return;
+  const tsv = VAL_NAO_ENC.map(p => [p.uf, p.casa, `${p.gols_casa}-${p.gols_fora}`, p.fora].join('\t')).join('\n');
+  const url = URL.createObjectURL(new Blob([tsv], { type: 'text/tab-separated-values;charset=utf-8' }));
+  const a = document.createElement('a'); a.href = url; a.download = `nao_encontradas_${document.getElementById('val-ano').value}.tsv`; a.click(); URL.revokeObjectURL(url);
+}
+
+// ── Nível/Ano ──
+function carregarNivelAno() {
+  const selAno = document.getElementById('na-ano'); if (!selAno) return;
+  const anos = query("SELECT DISTINCT tn.ano FROM times_nivel tn JOIN times t ON t.id=tn.time_id WHERE COALESCE(t.pais,'Brasil')='Brasil' ORDER BY tn.ano DESC").map(r => r.ano);
+  if (selAno.options.length !== anos.length) {
+    const atual = selAno.value;
+    selAno.innerHTML = anos.map(a => `<option value="${a}">${a}</option>`).join('');
+    if (atual && anos.map(String).includes(atual)) selAno.value = atual;
+  }
+  const selUF = document.getElementById('na-uf');
+  const ufs = query("SELECT DISTINCT estado FROM times WHERE COALESCE(pais,'Brasil')='Brasil' AND estado IS NOT NULL AND estado<>'' ORDER BY estado").map(r => r.estado);
+  if (selUF.options.length !== ufs.length + 1) selUF.innerHTML = '<option value="">Todas</option>' + ufs.map(u => `<option>${u}</option>`).join('');
+  const grid = document.getElementById('na-grid');
+  if (!anos.length) { grid.innerHTML = '<div class="empty-state"><div class="icon">📶</div><p>Nenhum nível cadastrado.</p></div>'; document.getElementById('na-total').textContent = ''; return; }
+  const ano = parseInt(selAno.value), uf = selUF.value, busca = (document.getElementById('na-busca').value || '').toLowerCase();
+  const rows = query(`SELECT t.id, tn.nivel, tn.divisao, t.estado, ${sqlNomeAno('t.id', String(ano), 't.nome')} AS nome_ano
+    FROM times_nivel tn JOIN times t ON t.id=tn.time_id
+    WHERE tn.ano=? AND COALESCE(t.pais,'Brasil')='Brasil'` + (uf ? ' AND t.estado=?' : ''), uf ? [ano, uf] : [ano])
+    .filter(r => !busca || r.nome_ano.toLowerCase().includes(busca));
+  const cor = { 1: 'var(--accent)', 2: '#8ccbff', 3: '#ffc983', 4: 'var(--muted)' };
+  grid.innerHTML = [1, 2, 3, 4].map(n => {
+    const ts = rows.filter(r => r.nivel === n).sort((a, b) => a.nome_ano.localeCompare(b.nome_ano, 'pt-BR'));
+    return `<div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;min-width:0">
+      <p class="section-title" style="margin-bottom:10px;color:${cor[n]}">Nível ${n} <span style="color:var(--muted);font-weight:400;font-size:12px">(${ts.length})</span></p>
+      ${ts.length ? `<div style="max-height:70vh;overflow-y:auto"><table class="hist-tab"><tbody>${ts.map(t => `<tr><td style="font-weight:600">${nmEsc(t.nome_ano)}</td><td style="color:var(--muted);font-size:12px">${t.estado || ''}</td><td style="color:var(--muted);font-size:12px;text-align:right">${t.divisao ? nmEsc(t.divisao) : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div style="color:var(--muted);font-size:13px">—</div>'}
+    </div>`;
+  }).join('');
+  document.getElementById('na-total').textContent = `${rows.length} times em ${ano}`;
+}
+
 function carregarCompetencias() {
   const el = document.getElementById('comp-table'); if (!el) return;
   const busca = (document.getElementById('cp-busca').value || '').toLowerCase();
   const tipo = document.getElementById('cp-filtro-tipo').value;
   const pode = sbCanWrite();
   const rows = query(`SELECT c.*, (SELECT COUNT(*) FROM partidas p WHERE p.competicao_id=c.id) AS n FROM competicoes c ORDER BY c.tipo, c.nome`)
-    .filter(c => (!busca || c.nome.toLowerCase().includes(busca)) && (!tipo || c.tipo === tipo));
-  el.innerHTML = rows.length ? `<table><thead><tr><th>Nome</th><th>Tipo</th><th>País / entidade</th><th style="text-align:right">Multiplicador</th><th style="text-align:right">Partidas</th><th></th></tr></thead><tbody>
-    ${rows.map(c => `<tr><td style="font-weight:600">${nmEsc(c.nome)}</td><td>${c.tipo}</td><td>${c.pais ? nmEsc(c.pais) : '—'}</td>
+    .filter(c => (!busca || c.nome.toLowerCase().includes(busca) || (c.codigo || '').toLowerCase().includes(busca)) && (!tipo || c.tipo === tipo));
+  el.innerHTML = rows.length ? `<table><thead><tr><th>Código .tsv</th><th>Nome</th><th>Tipo</th><th>País / entidade</th><th style="text-align:right">Multiplicador</th><th style="text-align:right">Partidas</th><th></th></tr></thead><tbody>
+    ${rows.map(c => `<tr><td><span class="tag-val">${c.codigo ? nmEsc(c.codigo) : '—'}</span></td><td style="font-weight:600">${nmEsc(c.nome)}</td><td>${c.tipo}</td><td>${c.pais ? nmEsc(c.pais) : '—'}</td>
       <td style="text-align:right">${c.multiplicador}×</td><td style="text-align:right">${c.n}</td>
       <td style="white-space:nowrap;text-align:right">${pode ? `<button class="icon-btn" title="Editar" onclick="abrirFormComp(${c.id})">✏️</button><button class="icon-btn" title="Excluir" onclick="excluirComp(${c.id})">🗑</button>` : ''}</td></tr>`).join('')}
     </tbody></table>` : `<div class="empty-state"><div class="icon">🏆</div><p>Nenhuma competição encontrada.</p></div>`;
@@ -1866,6 +1985,7 @@ function abrirFormComp(id) {
   if (!sbCanWrite()) return toast('Somente leitura: entre como editor na aba Conexão.', true);
   const c = id ? query('SELECT * FROM competicoes WHERE id=?', [id])[0] : null;
   document.getElementById('cp-id').value = c ? c.id : '';
+  document.getElementById('cp-codigo').value = c?.codigo ?? '';
   document.getElementById('cp-nome').value = c?.nome ?? '';
   document.getElementById('cp-tipo').value = c?.tipo ?? 'nacional';
   document.getElementById('cp-pais').value = c?.pais ?? '';
@@ -1878,19 +1998,21 @@ function salvarComp() {
   if (!sbCanWrite()) return toast('Somente leitura.', true);
   const id = document.getElementById('cp-id').value ? parseInt(document.getElementById('cp-id').value) : null;
   const nome = document.getElementById('cp-nome').value.trim();
+  const codigo = document.getElementById('cp-codigo').value.trim().toUpperCase() || null;
   const tipo = document.getElementById('cp-tipo').value;
   const pais = document.getElementById('cp-pais').value.trim() || null;
   const mult = parseFloat(document.getElementById('cp-mult').value);
   if (!nome) return toast('Informe o nome.', true);
   if (!(mult >= 0)) return toast('Multiplicador inválido (use 0 ou mais).', true);
   if (query('SELECT id FROM competicoes WHERE LOWER(nome)=LOWER(?) AND id<>?', [nome, id ?? -1]).length) return toast('Já existe uma competição com esse nome.', true);
+  if (codigo && query('SELECT id FROM competicoes WHERE UPPER(codigo)=? AND id<>?', [codigo, id ?? -1]).length) return toast(`O código "${codigo}" já pertence a outra competição.`, true);
   let recalc = 0;
   if (id) {
     const ant = query('SELECT multiplicador FROM competicoes WHERE id=?', [id])[0];
-    exec('UPDATE competicoes SET nome=?,tipo=?,pais=?,multiplicador=? WHERE id=?', [nome, tipo, pais, mult, id]);
+    exec('UPDATE competicoes SET nome=?,codigo=?,tipo=?,pais=?,multiplicador=? WHERE id=?', [nome, codigo, tipo, pais, mult, id]);
     if (ant && ant.multiplicador !== mult) recalc = sincronizarNiveisPartidas({ compId: id });
   } else {
-    exec('INSERT INTO competicoes (nome,tipo,pais,multiplicador) VALUES (?,?,?,?)', [nome, tipo, pais, mult]);
+    exec('INSERT INTO competicoes (nome,codigo,tipo,pais,multiplicador) VALUES (?,?,?,?,?)', [nome, codigo, tipo, pais, mult]);
   }
   saveDB(); fecharFormComp(); refreshAll();
   toast(id ? 'Competição atualizada.' + (recalc ? ` ${recalc} partidas recalculadas.` : '') : 'Competição cadastrada.');
@@ -2431,6 +2553,8 @@ const CODIGO_COMP_ID = {
 function resolveCompId(codigo) {
   if (!codigo) return null;
   const c = codigo.toUpperCase().trim();
+  const cad = query('SELECT id FROM competicoes WHERE UPPER(codigo)=?', [c])[0];
+  if (cad) return cad.id;
   const id = CODIGO_COMP_ID[c];
   if (id === undefined) return null; // código totalmente desconhecido
   // Verifica se o id existe no banco (pode ser banco antigo sem Mundial etc.)
@@ -2898,6 +3022,7 @@ function showPage(name){
   if(name==='config'){abrirAba('pont', document.querySelector('.tabs[data-group="pont"] .tab.active')?.dataset.tab || 'param');}
   if(name==='times'){carregarTimes();}
   if(name==='competicoes'){carregarCompetencias();}
+  if(name==='nivelano'){carregarNivelAno();}
   if(name==='analise'){inicializarHistorico();}
   if(name==='partidas'){carregarPartidas();}
 }
@@ -3087,7 +3212,8 @@ async function zerarBanco() {
       <p class="sub">O nome deve ser único. O multiplicador altera os pontos de todas as partidas da competição.</p>
       <input type="hidden" id="cp-id">
       <div class="form-grid" style="grid-template-columns:1fr 1fr">
-        <div class="form-group wide"><label>Nome</label><input type="text" id="cp-nome"></div>
+        <div class="form-group"><label>Código (.tsv)</label><input type="text" id="cp-codigo" maxlength="12" placeholder="ex: SP, CB, L" style="text-transform:uppercase"></div>
+        <div class="form-group"><label>Nome</label><input type="text" id="cp-nome"></div>
         <div class="form-group"><label>Tipo</label>
           <select id="cp-tipo"><option value="nacional">Nacional</option><option value="estadual">Estadual</option><option value="continental">Continental</option><option value="mundial">Mundial</option><option value="amistoso">Amistoso</option></select></div>
         <div class="form-group"><label>País / entidade (opcional)</label><input type="text" id="cp-pais" placeholder="ex: Brasil, CONMEBOL"></div>
@@ -3193,7 +3319,7 @@ const SB = { client:null, enabled:false, user:null, isEditor:false, loaded:false
   pushing:false, again:false, blocked:false, dirty:false, lastSync:null };
 
 const SB_TABLES = [
-  {t:'competicoes',      pk:['id'],             c:{id:'i',nome:'T',tipo:'T',pais:'t',multiplicador:'n3'}},
+  {t:'competicoes',      pk:['id'],             c:{id:'i',nome:'T',tipo:'T',pais:'t',multiplicador:'n3',codigo:'t'}},
   {t:'config_pontuacao', pk:['chave'],          c:{chave:'T',valor:'n',descricao:'t'}},
   {t:'times',            pk:['id'],             c:{id:'i',nome:'T',nome_curto:'t',pais:'t',estado:'t',cidade:'t'}},
   {t:'times_nivel',      pk:['time_id','ano'],  c:{time_id:'i',ano:'i',nivel:'i',divisao:'t'}},
