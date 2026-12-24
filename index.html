@@ -3705,7 +3705,13 @@ function sbErr(e) {
   if (e.code === '42501' || /row-level security|permission denied/i.test(e.message || ''))
     return 'Sem permissão para gravar: seu usuário não está na tabela "editores".';
   if (e.code === '23505') return 'Registro duplicado na nuvem (' + (e.details || e.message) + '). Recarregue da nuvem e tente de novo.';
-  if (e.code === '23503') return 'Referência inexistente na nuvem (' + (e.details || e.message) + ').';
+  if (e.code === 'REF_LOCAL') return e.message;
+  if (e.code === '23503') {
+    const m = e.message || '';
+    if (/^update or delete on table "times"/.test(m)) return 'Não foi possível excluir/mesclar um time na nuvem: ainda há partidas lá que usam esse time (em geral partidas em conflito pendentes). Resolva os conflitos na aba Conexão e tente de novo.';
+    const tab = (m.match(/on table "(\w+)"/) || [])[1], col = (m.match(/_(\w+?)_fkey/) || [])[1] || '';
+    return `Referência inexistente na nuvem (${tab || 'tabela'}${col ? ' · ' + col : ''}): ${e.details || 'o registro aponta para um item que não existe lá'}.`;
+  }
   return e.message || String(e);
 }
 
@@ -3810,11 +3816,44 @@ function sbSchedule() {
   SB.timer = setTimeout(() => sbPush(), 800);
   sbRender();
 }
+// Auto-reparo de referências: se a nuvem recusar linhas filhas (partidas, níveis, nomes) por falta de um time,
+// confere quais times faltam na nuvem e reenvia esses times a partir da base local; depois tenta de novo.
+async function sbReparaRefs(rows) {
+  const ids = new Set();
+  rows.forEach(r => ['time_casa_id', 'time_fora_id', 'time_id'].forEach(c => { if (r[c] != null) ids.add(r[c]); }));
+  const lista = [...ids], faltam = [];
+  for (let i = 0; i < lista.length; i += 200) {
+    const ch = lista.slice(i, i + 200);
+    const { data, error } = await SB.client.from('times').select('id').in('id', ch);
+    if (error) throw error;
+    const tem = new Set((data || []).map(x => x.id));
+    ch.forEach(id => { if (!tem.has(id)) faltam.push(id); });
+  }
+  if (!faltam.length) return false;
+  const tt = SB_TABLES.find(x => x.t === 'times');
+  const locais = query(`SELECT ${sbCols(tt).join(',')} FROM times WHERE id IN (${faltam.map(Number).join(',')})`).map(r => sbRow(tt, r));
+  const semLocal = faltam.filter(id => !locais.some(r => r.id === id));
+  if (semLocal.length) {
+    const e = new Error(`Há partidas apontando para o time de id ${semLocal.slice(0, 5).join(', ')} que não existe nem aqui nem na nuvem. Rode a verificação de integridade ou recarregue da nuvem.`);
+    e.code = 'REF_LOCAL'; throw e;
+  }
+  const { error } = await SB.client.from('times').upsert(locais.map(r => r), { onConflict: 'id' });
+  if (error) throw error;
+  locais.forEach(r => SB.snap.times.set(sbKey(tt, r), { j: JSON.stringify(r), row: r }));
+  console.warn('Times reenviados à nuvem por referência ausente:', faltam);
+  return true;
+}
 async function sbEnviar(t, items, upd) {
   const CH = 500;
-  const send = rows => upd
+  const send0 = rows => upd
     ? SB.client.from(t.t).upsert(rows, { onConflict: t.pk.join(',') })
     : SB.client.from(t.t).insert(rows);
+  const filha = ['partidas', 'times_nivel', 'times_nomes'].includes(t.t);
+  const send = async rows => {
+    let r = await send0(rows);
+    if (r.error && r.error.code === '23503' && filha && await sbReparaRefs(rows)) r = await send0(rows);
+    return r;
+  };
   for (let i = 0; i < items.length; i += CH) {
     const ch = items.slice(i, i + CH);
     const { error } = await send(ch.map(v => v.row));
