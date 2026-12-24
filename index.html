@@ -165,8 +165,19 @@
       <div class="card"><div class="label">Competições</div><div class="value" id="d-comps">—</div></div>
       <div class="card"><div class="label">Anos cobertos</div><div class="value" id="d-anos">—</div></div>
     </div>
-    <p class="section-title">Últimas Partidas</p>
-    <div class="table-wrap" id="dash-partidas"></div>
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin-bottom:20px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px">
+        <p class="section-title" style="margin:0">🗺️ Participação por estado <span id="d-part-total" style="color:var(--muted);font-weight:400;font-size:12px"></span></p>
+        <div class="form-group" style="margin:0;width:150px"><select id="d-part-ano" onchange="carregarDashboardParticipacao()"></select></div>
+      </div>
+      <div id="d-part-bar"></div>
+      <div id="d-part-legenda" style="display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:14px;font-size:12px"></div>
+    </div>
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px">
+      <p class="section-title" style="margin-bottom:4px">📊 Ranking de estabilidade de nível</p>
+      <p style="font-size:12px;color:var(--muted);margin-bottom:12px">Times do Brasil com 2 ou mais anos de nível cadastrado. Quanto menos mudanças de nível, melhor; a pontuação total desempata.</p>
+      <div id="d-estab"></div>
+    </div>
   </div>
 
   <!-- RANKING -->
@@ -378,6 +389,7 @@
       <div class="form-group" style="width:100px"><label>UF</label><select id="na-uf" onchange="carregarNivelAno()"><option value="">Todas</option></select></div>
       <div class="form-group" style="width:240px"><label>Buscar time</label><input type="text" id="na-busca" oninput="carregarNivelAno()" placeholder="nome"></div>
       <span id="na-total" style="font-size:12px;color:var(--muted);padding-bottom:12px"></span>
+      <button class="btn btn-ghost" style="margin-left:auto" onclick="verificarNiveisSeries()" title="Compara o nível cadastrado com as séries disputadas no ano: A=1, B=2, C=3, demais clubes do Brasil=4, estrangeiros=1">🔎 Verificar níveis pelas séries</button>
     </div>
     <div id="na-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;align-items:start"></div>
   </div>
@@ -459,7 +471,7 @@
         <div class="form-group"><label>Nome completo</label><input type="text" id="t-nome"></div>
         <div class="form-group"><label>Sigla</label><input type="text" id="t-curto" maxlength="10"></div>
         <div class="form-group"><label>País</label>
-          <select id="t-pais"><option>Brasil</option><option>Argentina</option><option>Uruguai</option><option>Colômbia</option><option>Chile</option><option>Outro</option></select>
+          <select id="t-pais"><option>Brasil</option><option>Argentina</option><option>Uruguai</option><option>Paraguai</option><option>Chile</option><option>Bolívia</option><option>Peru</option><option>Equador</option><option>Colômbia</option><option>Venezuela</option><option>México</option><option>Espanha</option><option>Inglaterra</option><option>Egito</option><option>Marrocos</option><option>Japão</option><option>China</option><option>Outro</option></select>
         </div>
         <div class="form-group"><label>Estado</label><input type="text" id="t-estado"></div>
         <div class="form-group"><label>Cidade (opcional)</label><input type="text" id="t-cidade"></div>
@@ -1037,13 +1049,82 @@ function populateSelects() {
 // ─────────────────────────────────────────
 // DASHBOARD
 // ─────────────────────────────────────────
+const DASH = { estab: [], pag: 0 };
+const DASH_PP = 20;
+const DASH_CORES = ['#7ee0a1','#8ccbff','#ffc983','#c4a8ff','#ff9eb5','#9fe3dc','#e6e08a','#f2a77c','#a9b7ff','#b5e48c','#f7b6e0','#8dd3c7'];
 function carregarDashboard() {
   document.getElementById('d-times').textContent = query("SELECT COUNT(*) as n FROM times")[0]?.n ?? 0;
   document.getElementById('d-partidas').textContent = query("SELECT COUNT(*) as n FROM partidas")[0]?.n ?? 0;
   document.getElementById('d-comps').textContent = query("SELECT COUNT(DISTINCT competicao_id) as n FROM partidas WHERE competicao_id IS NOT NULL")[0]?.n ?? 0;
   document.getElementById('d-anos').textContent = query("SELECT COUNT(DISTINCT ano) as n FROM partidas")[0]?.n ?? 0;
-  const rows = query(`SELECT p.id, p.ano, p.desempate, p.validada, p.competicao_id, p.data, ${sqlNomeAno('p.time_casa_id','p.ano','tc.nome')} AS casa, p.gols_casa, p.gols_fora, ${sqlNomeAno('p.time_fora_id','p.ano','tf.nome')} AS fora, p.nivel_casa, p.nivel_fora, p.pts_casa, p.pts_fora, COALESCE(c.nome, p.comp_sigla, '—') AS comp FROM partidas p JOIN times tc ON tc.id=p.time_casa_id JOIN times tf ON tf.id=p.time_fora_id LEFT JOIN competicoes c ON c.id=p.competicao_id ORDER BY p.data DESC LIMIT 8`);
-  document.getElementById('dash-partidas').innerHTML = renderPartidasTable(rows);
+  const sel = document.getElementById('d-part-ano');
+  const anos = query("SELECT DISTINCT ano FROM times_nivel ORDER BY ano DESC").map(r => r.ano);
+  if (sel.options.length !== anos.length + 1) {
+    const atual = sel.value;
+    sel.innerHTML = '<option value="">Todos os anos</option>' + anos.map(a => `<option value="${a}">${a}</option>`).join('');
+    if (atual) sel.value = atual;
+  }
+  carregarDashboardParticipacao();
+  carregarDashboardEstabilidade();
+}
+
+// Barra de 100%: quantos times de cada estado + estrangeiros (no ano escolhido, ou todos os cadastrados)
+function carregarDashboardParticipacao() {
+  const ano = document.getElementById('d-part-ano').value;
+  const rows = query(`SELECT CASE WHEN COALESCE(t.pais,'Brasil')<>'Brasil' THEN 'Estrangeiros'
+                                  WHEN t.estado IS NULL OR t.estado='' THEN 'Sem UF' ELSE t.estado END AS grupo, COUNT(*) AS n
+    FROM times t ` + (ano ? 'WHERE t.id IN (SELECT time_id FROM times_nivel WHERE ano=?)' : '') + ' GROUP BY grupo', ano ? [parseInt(ano)] : []);
+  const total = rows.reduce((a, r) => a + r.n, 0);
+  document.getElementById('d-part-total').textContent = total ? `· ${total} times` : '';
+  if (!total) { document.getElementById('d-part-bar').innerHTML = '<div style="color:var(--muted);font-size:13px">Sem times cadastrados.</div>'; document.getElementById('d-part-legenda').innerHTML = ''; return; }
+  const fixo = { 'Estrangeiros': '#ff8a65', 'Sem UF': '#6b7280' };
+  const ordem = rows.sort((a, b) => (a.grupo === 'Estrangeiros') - (b.grupo === 'Estrangeiros') || (a.grupo === 'Sem UF') - (b.grupo === 'Sem UF') || b.n - a.n);
+  let i = 0;
+  ordem.forEach(r => { r.cor = fixo[r.grupo] || DASH_CORES[i++ % DASH_CORES.length]; r.pct = r.n / total * 100; });
+  document.getElementById('d-part-bar').innerHTML = `<div style="display:flex;height:34px;border-radius:8px;overflow:hidden;border:1px solid var(--border)">
+    ${ordem.map(r => `<div title="${r.grupo}: ${r.n} (${r.pct.toFixed(1)}%)" style="width:${r.pct}%;background:${r.cor};display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#10130f;overflow:hidden;white-space:nowrap">${r.pct >= 4 ? r.grupo : ''}</div>`).join('')}</div>`;
+  document.getElementById('d-part-legenda').innerHTML = ordem.map(r => `<span style="display:inline-flex;align-items:center;gap:6px"><span style="width:10px;height:10px;border-radius:2px;background:${r.cor};display:inline-block"></span><b>${r.grupo}</b> <span style="color:var(--muted)">${r.n} · ${r.pct.toFixed(1)}%</span></span>`).join('');
+}
+
+// Ranking: menos mudanças de nível entre anos cadastrados consecutivos = melhor; empate → mais pontos
+function carregarDashboardEstabilidade() {
+  const niveis = query(`SELECT tn.time_id, tn.ano, tn.nivel FROM times_nivel tn JOIN times t ON t.id=tn.time_id
+    WHERE COALESCE(t.pais,'Brasil')='Brasil' ORDER BY tn.time_id, tn.ano`);
+  const pts = {};
+  query(`SELECT time_id, SUM(p) AS pts FROM (
+      SELECT time_casa_id AS time_id, COALESCE(pts_casa,0) AS p FROM partidas
+      UNION ALL SELECT time_fora_id, COALESCE(pts_fora,0) FROM partidas) GROUP BY time_id`).forEach(r => pts[r.time_id] = r.pts || 0);
+  const porTime = {};
+  niveis.forEach(r => {
+    const t = porTime[r.time_id] || (porTime[r.time_id] = { id: r.time_id, mud: 0, anos: 0, ult: null, ini: r.ano, fim: r.ano });
+    if (t.ult !== null && r.nivel !== t.ult) t.mud++;
+    t.ult = r.nivel; t.anos++; t.fim = r.ano;
+  });
+  const nomes = {}; query('SELECT id,nome FROM times').forEach(r => nomes[r.id] = r.nome);
+  DASH.estab = Object.values(porTime).filter(t => t.anos >= 2)
+    .map(t => ({ ...t, nome: nomes[t.id], pts: pts[t.id] || 0 }))
+    .sort((a, b) => a.mud - b.mud || b.pts - a.pts || a.nome.localeCompare(b.nome, 'pt-BR'));
+  DASH.pag = 0;
+  renderDashboardEstabilidade();
+}
+function renderDashboardEstabilidade() {
+  const el = document.getElementById('d-estab');
+  const tot = DASH.estab.length;
+  if (!tot) { el.innerHTML = '<div style="color:var(--muted);font-size:13px">Sem times com 2 ou mais anos de nível cadastrado.</div>'; return; }
+  const n = Math.ceil(tot / DASH_PP), pg = DASH.pag, ini = pg * DASH_PP;
+  const btn = (l, d, off) => `<button class="btn btn-ghost" style="padding:3px 10px" ${off ? 'disabled' : ''} onclick="dashEstabPag(${d})">${l}</button>`;
+  el.innerHTML = `<table class="hist-tab"><thead><tr><th style="width:50px">#</th><th>Time</th><th style="text-align:center">Mudanças de nível</th><th style="text-align:center">Anos</th><th style="text-align:right">Pontos totais</th></tr></thead><tbody>
+    ${DASH.estab.slice(ini, ini + DASH_PP).map((t, i) => `<tr><td style="color:var(--muted)">${ini + i + 1}</td><td style="font-weight:600">${nmEsc(t.nome)}</td>
+      <td style="text-align:center;font-weight:700;color:${t.mud === 0 ? 'var(--success)' : 'var(--text)'}">${t.mud}</td>
+      <td style="text-align:center;color:var(--muted)">${t.anos} (${t.ini}–${t.fim})</td>
+      <td style="text-align:right">${t.pts.toFixed(0)}</td></tr>`).join('')}</tbody></table>
+    <div style="display:flex;gap:10px;align-items:center;justify-content:flex-end;margin-top:10px;font-size:12px;color:var(--muted)">
+      ${btn('«', -999, pg === 0)}${btn('‹', -1, pg === 0)}<span>${ini + 1}–${Math.min(tot, ini + DASH_PP)} de ${tot} · pág. ${pg + 1}/${n}</span>${btn('›', 1, pg >= n - 1)}${btn('»', 999, pg >= n - 1)}</div>`;
+}
+function dashEstabPag(d) {
+  const n = Math.ceil(DASH.estab.length / DASH_PP);
+  DASH.pag = Math.min(n - 1, Math.max(0, DASH.pag + d));
+  renderDashboardEstabilidade();
 }
 
 // ─────────────────────────────────────────
@@ -1938,6 +2019,48 @@ function exportarNaoEncontrados() {
   const a = document.createElement('a'); a.href = url; a.download = `nao_encontradas_${document.getElementById('val-ano').value}.tsv`; a.click(); URL.revokeObjectURL(url);
 }
 
+// ── Verificação dos níveis pelas séries A/B/C ──
+let NS_DIV = [];
+function calcularDivergenciasNiveis() {
+  const serie = {};   // time|ano → menor competição entre 1 (A), 2 (B), 3 (C)
+  query(`SELECT time_id, ano, MIN(c) AS lvl FROM (
+      SELECT time_casa_id AS time_id, ano, competicao_id AS c FROM partidas WHERE competicao_id IN (1,2,3)
+      UNION ALL SELECT time_fora_id, ano, competicao_id FROM partidas WHERE competicao_id IN (1,2,3)) GROUP BY time_id, ano`)
+    .forEach(r => serie[r.time_id + '|' + r.ano] = r.lvl);
+  const temPartida = new Set();
+  query(`SELECT DISTINCT time_id, ano FROM (SELECT time_casa_id AS time_id, ano FROM partidas UNION ALL SELECT time_fora_id, ano FROM partidas)`)
+    .forEach(r => temPartida.add(r.time_id + '|' + r.ano));
+  const out = [];
+  query(`SELECT tn.time_id, tn.ano, tn.nivel, t.nome, COALESCE(t.pais,'Brasil') AS pais FROM times_nivel tn JOIN times t ON t.id=tn.time_id ORDER BY t.nome, tn.ano`).forEach(r => {
+    const k = r.time_id + '|' + r.ano;
+    if (!temPartida.has(k)) return;                        // sem jogos no ano: não mexe
+    const esperado = r.pais !== 'Brasil' ? 1 : (serie[k] || 4);
+    if (esperado !== r.nivel) out.push({ ...r, esperado });
+  });
+  return out;
+}
+function verificarNiveisSeries() {
+  NS_DIV = calcularDivergenciasNiveis();
+  const m = document.getElementById('modal-niveis-series');
+  document.getElementById('ns-sub').textContent = NS_DIV.length
+    ? `${NS_DIV.length} registros de nível diferem da regra (Série A=1, B=2, C=3; demais clubes do Brasil=4; estrangeiros=1). Revise antes de corrigir.`
+    : 'Todos os níveis cadastrados seguem a regra das séries.';
+  document.getElementById('ns-lista').innerHTML = NS_DIV.length ? `<table class="hist-tab"><thead><tr><th>Time</th><th>Ano</th><th style="text-align:center">Cadastrado</th><th style="text-align:center">Esperado</th></tr></thead><tbody>
+    ${NS_DIV.map(r => `<tr><td style="font-weight:600">${nmEsc(r.nome)} <span style="color:var(--muted);font-weight:400;font-size:12px">${r.pais !== 'Brasil' ? r.pais : ''}</span></td><td>${r.ano}</td><td style="text-align:center;color:var(--danger)">N${r.nivel}</td><td style="text-align:center;color:var(--success)">N${r.esperado}</td></tr>`).join('')}</tbody></table>` : '';
+  document.getElementById('ns-aplicar').style.display = NS_DIV.length && sbCanWrite() ? '' : 'none';
+  m.classList.add('open');
+}
+function aplicarNiveisSeries() {
+  if (!sbCanWrite()) return toast('Somente leitura.', true);
+  if (!NS_DIV.length) return;
+  if (!confirm(`Corrigir ${NS_DIV.length} níveis e recalcular os pontos das partidas afetadas?`)) return;
+  NS_DIV.forEach(r => exec('UPDATE times_nivel SET nivel=? WHERE time_id=? AND ano=?', [r.esperado, r.time_id, r.ano]));
+  const alt = sincronizarNiveisPartidas(null);
+  document.getElementById('modal-niveis-series').classList.remove('open');
+  saveDB(); refreshAll();
+  toast(`✅ ${NS_DIV.length} níveis corrigidos · ${alt} partidas recalculadas.`);
+}
+
 // ── Nível/Ano ──
 function carregarNivelAno() {
   const selAno = document.getElementById('na-ano'); if (!selAno) return;
@@ -2471,10 +2594,10 @@ const SERIE_NIVEL = {'A':1,'B':2,'C':3,'D':4};
 
 // Nível baseado no maior campeonato disputado na partida
 // M/MUN/R/RCP/S/SUD/L/LIB/A = N1, B = N2, C = N3, resto = N4
-const UF_NIVEL = {
-  'A':1,'L':1,'LIB':1,'S':1,'SUD':1,'R':1,'RCP':1,'M':1,'MUN':1,'PL':1,'CV':1,'CN':1,
-  'B':2, 'C':3
-};
+// Só as Séries A, B e C definem níveis 1, 2 e 3 para clubes brasileiros.
+// Todo outro clube do Brasil (estaduais, Copa do Brasil, Série D, Libertadores, etc.) é nível 4.
+// Times estrangeiros recebem nível 1 automaticamente (ver getOrCreateTime).
+const UF_NIVEL = { 'A':1, 'B':2, 'C':3 };
 // UF → estado brasileiro (para vincular o time ao campeonato estadual)
 const UF_ESTADO = {
   'SP':'SP','RJ':'RJ','MG':'MG','RS':'RS','SC':'SC','PR':'PR',
@@ -3118,7 +3241,7 @@ async function zerarBanco() {
         <div class="form-group"><label>Nome completo</label><input type="text" id="et-nome"></div>
         <div class="form-group"><label>Sigla</label><input type="text" id="et-curto" maxlength="10"></div>
         <div class="form-group"><label>País</label>
-          <select id="et-pais"><option>Brasil</option><option>Argentina</option><option>Uruguai</option><option>Colômbia</option><option>Chile</option><option>Equador</option><option>Paraguai</option><option>Peru</option><option>Bolívia</option><option>Venezuela</option><option>Outro</option></select>
+          <select id="et-pais"><option>Brasil</option><option>Argentina</option><option>Uruguai</option><option>Paraguai</option><option>Chile</option><option>Bolívia</option><option>Peru</option><option>Equador</option><option>Colômbia</option><option>Venezuela</option><option>México</option><option>Espanha</option><option>Inglaterra</option><option>Egito</option><option>Marrocos</option><option>Japão</option><option>China</option><option>Outro</option></select>
         </div>
         <div class="form-group"><label>Estado</label><input type="text" id="et-estado" maxlength="5"></div>
         <div class="form-group"><label>Cidade (opcional)</label><input type="text" id="et-cidade"></div>
@@ -3222,6 +3345,18 @@ async function zerarBanco() {
       <div style="display:flex;gap:10px;margin-top:18px;justify-content:flex-end">
         <button class="btn btn-ghost" onclick="fecharFormComp()">Cancelar</button>
         <button class="btn btn-primary" onclick="salvarComp()">💾 Salvar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="modal-niveis-series">
+    <div class="dialog" style="width:760px">
+      <h3>Níveis × séries disputadas</h3>
+      <p class="sub" id="ns-sub"></p>
+      <div id="ns-lista" style="max-height:50vh;overflow-y:auto"></div>
+      <div style="display:flex;gap:10px;margin-top:16px;justify-content:flex-end">
+        <button class="btn btn-ghost" onclick="document.getElementById('modal-niveis-series').classList.remove('open')">Fechar</button>
+        <button class="btn btn-primary" id="ns-aplicar" onclick="aplicarNiveisSeries()">✅ Corrigir níveis e recalcular pontos</button>
       </div>
     </div>
   </div>
