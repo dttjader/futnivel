@@ -175,7 +175,7 @@
     </div>
     <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px">
       <p class="section-title" style="margin-bottom:4px">📊 Ranking de estabilidade de nível</p>
-      <p style="font-size:12px;color:var(--muted);margin-bottom:12px">Times do Brasil com 2 ou mais anos de nível cadastrado. Quanto menos mudanças de nível, melhor; a pontuação total desempata.</p>
+      <p style="font-size:12px;color:var(--muted);margin-bottom:12px">Times do Brasil com 2 ou mais anos de nível cadastrado que já estiveram acima do nível 4 (quem sempre foi nível 4 fica de fora). Quanto menos mudanças de nível, melhor; a pontuação total desempata.</p>
       <div id="d-estab"></div>
     </div>
   </div>
@@ -208,6 +208,13 @@
         <label>UF (estado)</label>
         <select id="r-filtro-uf" onchange="carregarRanking()" style="padding:8px 12px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text)">
           <option value="">Todos</option>
+        </select>
+      </div>
+      <div class="form-group" style="margin:0">
+        <label>Visão</label>
+        <select id="r-visao" onchange="carregarRanking()" style="padding:8px 12px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text)" title="Ponderada: cada ano mais antigo vale menos, em passos de 1/N (N = anos do filtro)">
+          <option value="pad">Padrão</option>
+          <option value="pond">Ponderada por antiguidade</option>
         </select>
       </div>
       <div class="form-group" style="margin:0">
@@ -1098,10 +1105,11 @@ function carregarDashboardEstabilidade() {
   niveis.forEach(r => {
     const t = porTime[r.time_id] || (porTime[r.time_id] = { id: r.time_id, mud: 0, anos: 0, ult: null, ini: r.ano, fim: r.ano });
     if (t.ult !== null && r.nivel !== t.ult) t.mud++;
+    if (r.nivel !== 4) t.jaFoiAcima = true;
     t.ult = r.nivel; t.anos++; t.fim = r.ano;
   });
   const nomes = {}; query('SELECT id,nome FROM times').forEach(r => nomes[r.id] = r.nome);
-  DASH.estab = Object.values(porTime).filter(t => t.anos >= 2)
+  DASH.estab = Object.values(porTime).filter(t => t.anos >= 2 && t.jaFoiAcima)
     .map(t => ({ ...t, nome: nomes[t.id], pts: pts[t.id] || 0 }))
     .sort((a, b) => a.mud - b.mud || b.pts - a.pts || a.nome.localeCompare(b.nome, 'pt-BR'));
   DASH.pag = 0;
@@ -1110,7 +1118,7 @@ function carregarDashboardEstabilidade() {
 function renderDashboardEstabilidade() {
   const el = document.getElementById('d-estab');
   const tot = DASH.estab.length;
-  if (!tot) { el.innerHTML = '<div style="color:var(--muted);font-size:13px">Sem times com 2 ou mais anos de nível cadastrado.</div>'; return; }
+  if (!tot) { el.innerHTML = '<div style="color:var(--muted);font-size:13px">Sem times com 2 ou mais anos de nível cadastrado fora do nível 4.</div>'; return; }
   const n = Math.ceil(tot / DASH_PP), pg = DASH.pag, ini = pg * DASH_PP;
   const btn = (l, d, off) => `<button class="btn btn-ghost" style="padding:3px 10px" ${off ? 'disabled' : ''} onclick="dashEstabPag(${d})">${l}</button>`;
   el.innerHTML = `<table class="hist-tab"><thead><tr><th style="width:50px">#</th><th>Time</th><th style="text-align:center">Mudanças de nível</th><th style="text-align:center">Anos</th><th style="text-align:right">Pontos totais</th></tr></thead><tbody>
@@ -1195,16 +1203,37 @@ function carregarRanking() {
   const filtroUF = document.getElementById('r-filtro-uf')?.value || '';
   const filtroAnos = parseInt(document.getElementById('r-filtro-anos')?.value) || 0;
 
+  // Visão ponderada: peso do ano = 1 - (anos até o fim do filtro)/N, N = nº de anos do filtro
+  const ponderada = (document.getElementById('r-visao')?.value || 'pad') === 'pond';
+  let pesoAno = {}, anosCols = [], ptsAnoTime = {};
+  if (ponderada && partidas.length) {
+    const anosDados = partidas.map(p => p.ano);
+    let ini = Math.min(...anosDados), fim = Math.max(...anosDados);
+    if (modo === 'ano') { const a = parseInt(document.getElementById('r-ano')?.value); if (a) ini = fim = a; }
+    if (modo === 'periodo') {
+      const de = parseInt(document.getElementById('r-ano-de')?.value), ate = parseInt(document.getElementById('r-ano-ate')?.value);
+      if (de) ini = de; if (ate) fim = ate;
+    }
+    const N = fim - ini + 1;
+    for (let a = ini; a <= fim; a++) { anosCols.push(a); pesoAno[a] = 1 - (fim - a) / N; }
+    partidas.forEach(p => {
+      const pc = parseFloat(p.pts_casa||0), pf = parseFloat(p.pts_fora||0);
+      (ptsAnoTime[p.time_casa_id] = ptsAnoTime[p.time_casa_id] || {})[p.ano] = ((ptsAnoTime[p.time_casa_id] || {})[p.ano] || 0) + pc;
+      (ptsAnoTime[p.time_fora_id] = ptsAnoTime[p.time_fora_id] || {})[p.ano] = ((ptsAnoTime[p.time_fora_id] || {})[p.ano] || 0) + pf;
+    });
+  }
   // 1. Ranking completo (sem filtros de UF/anos) → atribui posição real
   const rankingCompleto = Object.entries(stats)
     .map(([id,s])=>{
       const anosSet = anosPorTime[id] || new Set();
       const anos = anosSet.size || 1;
       const ultimoAno = anosSet.size ? Math.max(...anosSet) : null;
-      return {...s, id, media:s.j?s.pts/s.j:0, estado:estadoPorId[id]||null, anos, mediaPorAno:s.pts/anos, ultimoAno};
+      const porAno = ptsAnoTime[id] || {};
+      const ptsPond = anosCols.reduce((t, a) => t + (porAno[a] || 0) * pesoAno[a], 0);
+      return {...s, id, media:s.j?s.pts/s.j:0, estado:estadoPorId[id]||null, anos, mediaPorAno:s.pts/anos, ultimoAno, porAno, ptsPond};
     })
     .filter(r => r.j >= minJogos && (paisPorId[r.id] || 'Brasil') === 'Brasil')
-    .sort((a,b)=>b.pts-a.pts)
+    .sort((a,b)=> ponderada ? (b.ptsPond - a.ptsPond || b.pts - a.pts) : b.pts-a.pts)
     .map((r,i) => ({...r, posicao: i+1})); // posição original fixada aqui
 
   // 2. Aplicar filtros de UF e anos mantendo posição original
@@ -1249,22 +1278,67 @@ function carregarRanking() {
     if (de || ate) periodoLabel = ` — ${de||'início'} a ${ate||'hoje'}`;
   }
 
-  const rows=ranked.map((r,i)=>`<tr>
-    <td><span class="rank-num ${r.posicao<=3?'top3':''}">${r.posicao}</span></td>
-    <td style="font-weight:600">${r.nome}${r.estado ? '<span style="font-size:11px;color:var(--muted);font-weight:400;margin-left:5px">' + r.estado + '</span>' : ''}</td>
-    <td style="text-align:center">${r.j}</td>
-    <td style="text-align:center;color:var(--green)">${r.v}</td>
-    <td style="text-align:center;color:var(--yellow)">${r.e}</td>
-    <td style="text-align:center;color:var(--red)">${r.d}</td>
-    <td style="text-align:center">${r.gp}</td><td style="text-align:center">${r.gc}</td>
-    <td style="text-align:right"><span class="pts-badge ${r.pts<0?'neg':''}">${parseFloat(r.pts||0).toFixed(1)}</span></td>
-    <td style="text-align:center;color:var(--muted);font-size:12px">${r.anos}${r.ultimoAno && r.ultimoAno < anoMaxPeriodo ? '<span title="Último ano: '+r.ultimoAno+'" style="margin-left:3px;color:var(--danger);font-size:10px">(' + r.ultimoAno + ')</span>' : ''}</td>
-    <td style="text-align:right;color:var(--muted);font-size:12px">${parseFloat(r.mediaPorAno||0).toFixed(1)}</td>
-    <td style="text-align:right;color:var(--muted);font-size:12px">${parseFloat(r.media||0).toFixed(1)}</td>
-  </tr>`).join('');
-  document.getElementById('ranking-table').innerHTML=`
-    <div style="font-size:12px;color:var(--muted);margin-bottom:8px">${ranked.length} times · ${partidas.length} partidas${periodoLabel}</div>
-    <table><thead><tr><th>#</th><th>Time</th><th>J</th><th>V</th><th>E</th><th>D</th><th>GP</th><th>GC</th><th style="text-align:right">Pts Total</th><th style="text-align:center">Anos</th><th style="text-align:right">Pts/Ano</th><th style="text-align:right">Pts/Jogo</th></tr></thead><tbody>${rows}</tbody></table>`;
+  RK.anoMax = anoMaxPeriodo;
+  RK.rows = ranked; RK.ponderada = ponderada; RK.anosCols = anosCols; RK.pesoAno = pesoAno;
+  RK.info = `${ranked.length} times · ${partidas.length} partidas${periodoLabel}` + (ponderada ? ` · ponderada: ${anosCols.length} anos, o mais recente vale 100% e cada ano anterior ${(100 / anosCols.length).toFixed(anosCols.length % 5 === 0 || anosCols.length % 4 === 0 ? 0 : 1)}% menos` : '');
+  if (!RK.col || (ponderada !== RK.vistaOrd)) { RK.col = 'posicao'; RK.dir = 1; }
+  RK.vistaOrd = ponderada;
+  renderRanking();
+}
+
+// Ranking: ordenação por qualquer coluna (clique no cabeçalho alterna maior/menor)
+const RK = { rows: [], col: 'posicao', dir: 1, ponderada: false, anosCols: [], pesoAno: {}, info: '' };
+function rkOrdenar(col) {
+  if (RK.col === col) RK.dir = -RK.dir; else { RK.col = col; RK.dir = (col === 'nome' || col === 'posicao') ? 1 : -1; }
+  renderRanking();
+}
+function rkValor(r, col) {
+  if (col.startsWith('ano:')) { const a = col.slice(4); return (r.porAno[a] || 0) * RK.pesoAno[a]; }
+  return col === 'nome' ? r.nome.toLowerCase() : (r[col] ?? 0);
+}
+function renderRanking() {
+  const box = document.getElementById('ranking-table');
+  const lista = RK.rows.slice().sort((a, b) => {
+    const x = rkValor(a, RK.col), y = rkValor(b, RK.col);
+    const c = typeof x === 'string' ? x.localeCompare(y, 'pt-BR') : x - y;
+    return (c || a.posicao - b.posicao) * RK.dir * (c ? 1 : RK.dir);   // empate mantém a ordem do ranking
+  });
+  const th = (col, rot, al, extra) => {
+    const ativo = RK.col === col;
+    return `<th style="cursor:pointer;user-select:none;white-space:nowrap;${al ? 'text-align:' + al + ';' : ''}${ativo ? 'color:var(--accent);' : ''}" onclick="rkOrdenar('${col}')" title="Ordenar por ${rot}">${rot}${ativo ? (RK.dir === 1 ? ' ▲' : ' ▼') : ''}${extra || ''}</th>`;
+  };
+  const fmt = v => parseFloat(v || 0).toFixed(1);
+  let head, rows;
+  if (RK.ponderada) {
+    head = th('posicao', '#') + th('nome', 'Time') + th('anos', 'Anos', 'center') + th('pts', 'Pts original', 'right') + th('ptsPond', 'Pts ponderada', 'right')
+      + RK.anosCols.map(a => th('ano:' + a, a, 'right', `<div style="font-size:10px;font-weight:400;color:var(--muted)">${(RK.pesoAno[a] * 100).toFixed(0)}%</div>`)).join('');
+    rows = lista.map(r => `<tr>
+      <td><span class="rank-num ${r.posicao<=3?'top3':''}">${r.posicao}</span></td>
+      <td style="font-weight:600;white-space:nowrap">${nmEsc(r.nome)}${r.estado ? '<span style="font-size:11px;color:var(--muted);font-weight:400;margin-left:5px">' + r.estado + '</span>' : ''}</td>
+      <td style="text-align:center;color:var(--muted);font-size:12px">${r.anos}</td>
+      <td style="text-align:right">${fmt(r.pts)}</td>
+      <td style="text-align:right"><span class="pts-badge ${r.ptsPond<0?'neg':''}">${fmt(r.ptsPond)}</span></td>
+      ${RK.anosCols.map(a => { const o = r.porAno[a]; return o === undefined ? '<td style="text-align:right;color:var(--muted);font-size:12px">0</td>' : `<td style="text-align:right;white-space:nowrap;font-size:12px"><span style="color:var(--muted)">${fmt(o)}</span> <b>→ ${fmt(o * RK.pesoAno[a])}</b></td>`; }).join('')}
+    </tr>`).join('');
+  } else {
+    head = th('posicao', '#') + th('nome', 'Time') + th('j', 'J', 'center') + th('v', 'V', 'center') + th('e', 'E', 'center') + th('d', 'D', 'center') + th('gp', 'GP', 'center') + th('gc', 'GC', 'center')
+      + th('pts', 'Pts Total', 'right') + th('anos', 'Anos', 'center') + th('mediaPorAno', 'Pts/Ano', 'right') + th('media', 'Pts/Jogo', 'right');
+    rows = lista.map(r => `<tr>
+      <td><span class="rank-num ${r.posicao<=3?'top3':''}">${r.posicao}</span></td>
+      <td style="font-weight:600">${nmEsc(r.nome)}${r.estado ? '<span style="font-size:11px;color:var(--muted);font-weight:400;margin-left:5px">' + r.estado + '</span>' : ''}</td>
+      <td style="text-align:center">${r.j}</td>
+      <td style="text-align:center;color:var(--green)">${r.v}</td>
+      <td style="text-align:center;color:var(--yellow)">${r.e}</td>
+      <td style="text-align:center;color:var(--red)">${r.d}</td>
+      <td style="text-align:center">${r.gp}</td><td style="text-align:center">${r.gc}</td>
+      <td style="text-align:right"><span class="pts-badge ${r.pts<0?'neg':''}">${fmt(r.pts)}</span></td>
+      <td style="text-align:center;color:var(--muted);font-size:12px">${r.anos}${r.ultimoAno && r.ultimoAno < RK.anoMax ? '<span title="Último ano: '+r.ultimoAno+'" style="margin-left:3px;color:var(--danger);font-size:10px">(' + r.ultimoAno + ')</span>' : ''}</td>
+      <td style="text-align:right;color:var(--muted);font-size:12px">${fmt(r.mediaPorAno)}</td>
+      <td style="text-align:right;color:var(--muted);font-size:12px">${fmt(r.media)}</td>
+    </tr>`).join('');
+  }
+  box.innerHTML = `<div style="font-size:12px;color:var(--muted);margin-bottom:8px">${RK.info}</div>
+    <div style="overflow-x:auto"><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 // ─────────────────────────────────────────
