@@ -192,13 +192,14 @@
           <option value="periodo">Período (de/até)</option>
         </select>
       </div>
-      <div id="r-filtro-ano" style="display:none" class="form-group" style="margin:0">
+      <div id="r-filtro-ano" style="display:none;gap:8px;align-items:flex-end"><div class="form-group" style="margin:0">
         <label>Ano</label>
-        <input type="number" id="r-ano" placeholder="ex: 2024" style="width:100px;padding:8px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text)" oninput="carregarRanking()">
-      </div>
+        <input type="number" id="r-ano" placeholder="ex: 2024" style="width:100px;padding:8px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text)" onkeydown="if(event.key===\'Enter\')aplicarFiltroPeriodo()">
+      </div><button class="btn btn-primary" onclick="aplicarFiltroPeriodo()">✔ Aplicar</button></div>
       <div id="r-filtro-periodo" style="display:none;gap:8px;display:none;align-items:flex-end">
-        <div class="form-group" style="margin:0"><label>De</label><input type="number" id="r-ano-de" placeholder="ex: 2018" style="width:90px;padding:8px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text)" oninput="carregarRanking()"></div>
-        <div class="form-group" style="margin:0"><label>Até</label><input type="number" id="r-ano-ate" placeholder="ex: 2024" style="width:90px;padding:8px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text)" oninput="carregarRanking()"></div>
+        <div class="form-group" style="margin:0"><label>De</label><input type="number" id="r-ano-de" placeholder="ex: 2018" style="width:90px;padding:8px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text)" onkeydown="if(event.key===\'Enter\')aplicarFiltroPeriodo()"></div>
+        <div class="form-group" style="margin:0"><label>Até</label><input type="number" id="r-ano-ate" placeholder="ex: 2024" style="width:90px;padding:8px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text)" onkeydown="if(event.key===\'Enter\')aplicarFiltroPeriodo()"></div>
+        <button class="btn btn-primary" onclick="aplicarFiltroPeriodo()">✔ Aplicar</button>
       </div>
       <div class="form-group" style="margin:0">
         <label>Mín. jogos</label>
@@ -1139,26 +1140,39 @@ function dashEstabPag(d) {
 // ─────────────────────────────────────────
 // RANKING
 // ─────────────────────────────────────────
+// Filtro de período do ranking: só é aplicado ao clicar em "Aplicar" (ou Enter nos campos)
+const RKF = { modo: 'todos', ano: '', de: '', ate: '' };
 function onRankModoChange() {
   const modo = document.getElementById('r-modo').value;
-  document.getElementById('r-filtro-ano').style.display = modo === 'ano' ? 'block' : 'none';
+  document.getElementById('r-filtro-ano').style.display = modo === 'ano' ? 'flex' : 'none';
   document.getElementById('r-filtro-periodo').style.display = modo === 'periodo' ? 'flex' : 'none';
+  if (modo === 'todos') aplicarFiltroPeriodo();       // sem campos para confirmar
+}
+function aplicarFiltroPeriodo() {
+  const modo = document.getElementById('r-modo').value;
+  RKF.modo = modo;
+  RKF.ano = document.getElementById('r-ano').value;
+  RKF.de = document.getElementById('r-ano-de').value;
+  RKF.ate = document.getElementById('r-ano-ate').value;
+  if (modo === 'ano' && !RKF.ano) return toast('Informe o ano.', true);
+  if (modo === 'periodo' && !RKF.de && !RKF.ate) return toast('Informe o ano inicial e/ou final.', true);
+  if (modo === 'periodo' && RKF.de && RKF.ate && parseInt(RKF.de) > parseInt(RKF.ate)) return toast('O ano inicial deve ser menor ou igual ao final.', true);
   carregarRanking();
 }
 
 function carregarRanking() {
-  const modo = document.getElementById('r-modo')?.value || 'todos';
+  const modo = RKF.modo;
   const minJogos = parseInt(document.getElementById('r-min-jogos')?.value||1) || 1;
 
   let q = `SELECT p.*, tc.nome AS casa_nome, tf.nome AS fora_nome FROM partidas p JOIN times tc ON tc.id=p.time_casa_id JOIN times tf ON tf.id=p.time_fora_id WHERE 1=1`;
   const params = [];
 
   if (modo === 'ano') {
-    const ano = parseInt(document.getElementById('r-ano')?.value);
+    const ano = parseInt(RKF.ano);
     if (ano) { q += ' AND p.ano=?'; params.push(ano); }
   } else if (modo === 'periodo') {
-    const de = parseInt(document.getElementById('r-ano-de')?.value);
-    const ate = parseInt(document.getElementById('r-ano-ate')?.value);
+    const de = parseInt(RKF.de);
+    const ate = parseInt(RKF.ate);
     if (de) { q += ' AND p.ano>=?'; params.push(de); }
     if (ate) { q += ' AND p.ano<=?'; params.push(ate); }
   }
@@ -1210,9 +1224,9 @@ function carregarRanking() {
   if (ponderada && partidas.length) {
     const anosDados = partidas.map(p => p.ano);
     let ini = Math.min(...anosDados), fim = Math.max(...anosDados);
-    if (modo === 'ano') { const a = parseInt(document.getElementById('r-ano')?.value); if (a) ini = fim = a; }
+    if (modo === 'ano') { const a = parseInt(RKF.ano); if (a) ini = fim = a; }
     if (modo === 'periodo') {
-      const de = parseInt(document.getElementById('r-ano-de')?.value), ate = parseInt(document.getElementById('r-ano-ate')?.value);
+      const de = parseInt(RKF.de), ate = parseInt(RKF.ate);
       if (de) ini = de; if (ate) fim = ate;
     }
     const N = fim - ini + 1;
@@ -1271,11 +1285,11 @@ function carregarRanking() {
   // Label do período para exibição
   let periodoLabel = '';
   if (modo === 'ano') {
-    const ano = document.getElementById('r-ano')?.value;
+    const ano = RKF.ano;
     if (ano) periodoLabel = ` — ${ano}`;
   } else if (modo === 'periodo') {
-    const de = document.getElementById('r-ano-de')?.value;
-    const ate = document.getElementById('r-ano-ate')?.value;
+    const de = RKF.de;
+    const ate = RKF.ate;
     if (de || ate) periodoLabel = ` — ${de||'início'} a ${ate||'hoje'}`;
   }
 
