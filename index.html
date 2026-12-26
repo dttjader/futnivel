@@ -128,6 +128,7 @@
   table.hist-mini{width:100%;border-collapse:collapse;font-size:12px;}
   table.hist-mini td{padding:6px 6px;border-bottom:1px solid rgba(42,46,41,.5);}
   /* ── Responsivo (celular/tablet) ── */
+  .btn-mini{padding:5px 9px;font-size:12px;min-height:0;margin-left:2px;}
   .topbar,.backdrop{display:none;}
   .main{max-width:100vw;}
   @media(max-width:900px){
@@ -169,6 +170,13 @@
     input,select,textarea,.form-group input,.form-group select,.form-group textarea{font-size:16px !important;}
     [style*="display:grid"]>*,[style*="display: grid"]>*{min-width:0;}
     table.hist-tab{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch;white-space:nowrap;}
+    #times-table table{min-width:0;display:block;} #times-table thead{display:none;}
+    #times-table tbody,#times-table tr{display:block;}
+    #times-table tr{padding:12px 14px;border-bottom:1px solid var(--border);}
+    #times-table td{display:inline;padding:0 10px 0 0;border:none;font-size:13px;}
+    #times-table td:first-child{display:block;font-size:15px;margin-bottom:4px;}
+    #times-table td.acoes-time{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding:0;}
+    #times-table .btn-mini{padding:8px 10px;font-size:13px;min-height:38px;}
     .h2h-header{flex-direction:column;padding:18px 14px;gap:10px;}
     .h2h-team .nome{font-size:22px;} .h2h-vs{font-size:32px;}
     .overlay{padding:0;} .dialog{padding:18px 14px;border-radius:0;min-height:100%;width:100%;}
@@ -2545,10 +2553,11 @@ function carregarTimes() {
       <td>${t.estado||'—'}</td>
       <td>${t.cidade ? nmEsc(t.cidade) : '—'}</td>
       <td style="font-size:12px;color:var(--muted)">${t.niveis||'—'}</td>
-      <td style="white-space:nowrap">
-        <button onclick="abrirNomesTime(${t.id})" style="background:none;border:none;cursor:pointer;color:var(--muted);font-size:15px;padding:2px 5px;border-radius:4px" title="Nomes do time (histórico, períodos, mesclar)">🔀</button>
-        <button onclick="abrirEditarTime(${t.id})" style="background:none;border:none;cursor:pointer;color:var(--muted);font-size:15px;padding:2px 5px;border-radius:4px;transition:color 0.15s" title="Editar time" onmouseover="this.style.color='var(--accent)'" onmouseout="this.style.color='var(--muted)'">✏️</button>
-        <button onclick="abrirEditarNiveis(${t.id})" style="background:none;border:none;cursor:pointer;color:var(--muted);font-size:15px;padding:2px 5px;border-radius:4px;transition:color 0.15s" title="Editar níveis por ano" onmouseover="this.style.color='var(--accent)'" onmouseout="this.style.color='var(--muted)'">📅</button>
+      <td class="acoes-time" style="white-space:nowrap">
+        <button class="btn btn-ghost btn-mini" onclick="abrirEditarTime(${t.id})" title="Ajustar nome, sigla, país, estado e cidade">✏️ Ajustar</button>
+        <button class="btn btn-ghost btn-mini" onclick="abrirMesclar(${t.id})" title="É o mesmo clube de outro cadastro: unir os dois">🔀 Mesclar</button>
+        <button class="btn btn-ghost btn-mini" onclick="abrirNomesTime(${t.id})" title="Nomes do time por período">🕘 Nomes</button>
+        <button class="btn btn-ghost btn-mini" onclick="abrirEditarNiveis(${t.id})" title="Editar níveis por ano">📅 Níveis</button>
       </td>
     </tr>`).join('')}
   </tbody></table>`;
